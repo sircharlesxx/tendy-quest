@@ -1413,9 +1413,9 @@ pub fn spawn_stage_clear_overlay(commands: Commands, mut stats: ResMut<PlayerSta
         save_game_checkpoint("city", &stats);
         spawn_end_card(
             commands,
-            "LEXIE DEFEATED - NEW YORK CITY SAVED!",
+            "LEXIE DEFEATED - CR SAVED!",
             &format!(
-                "SKYSCRAPER KAIJU STAN MASTERED THE TENDY-VERSE!\n50 / 50 MANHATTAN TENDIES | LEXIE & PICKLED GARLIC BANISHED!\nFINAL SCORE: {:06}\n\nCONTINUE: back to Cedar Rapids at normal size, crew at their spots, scoot around.",
+                "SKYSCRAPER KAIJU STAN MASTERED THE TENDY-VERSE!\n50 / 50 CR TENDIES | LEXIE & PICKLED GARLIC PUSSY CANDLES BANISHED!!\nFINAL SCORE: {:06}\n\nCONTINUE: back to Cedar Rapids at normal size, crew at their spots, scoot around.",
                 stats.score
             ),
             "PLAY AGAIN (R)",
@@ -1467,7 +1467,7 @@ pub fn spawn_game_over_overlay(commands: Commands, stats: Res<PlayerStats>) {
     }
     let title = "YOU DIED";
     let btn = if stats.in_city {
-        "RETRY NYC (R / CLICK)"
+        "RETRY CR (R / CLICK)"
     } else {
         "TRY AGAIN (R / CLICK)"
     };

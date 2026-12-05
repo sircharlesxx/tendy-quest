@@ -1013,14 +1013,14 @@ pub fn update_mom_victory_cutscene(
     } else if t < 17.5 {
         (
             2,
-            "Rise, my sweet Viking samurai, Stan. You have surpassed your mother! Now go to New York City. A massive titan named Lexie is destroying Manhattan with pickled garlic!",
+            "Rise, my sweet Viking samurai. You have surpassed your old mother! You must now leave this apartment and venture out into the city around you... an enormous menace named Lexie is threatening the city. She has climbed the Alliant Tower and now threatens the entire city! Beware the smelly garlic!",
             "mom",
             Some("powerup"),
         )
     } else {
         (
             3,
-            "With honor restored and gratitude in his heart, Stan embarks for a vast new world. Next stop: New York City!",
+            "The honor swelled within Viking Stan's chest, for surely Valhalla had taken notice. With foes vanquished and tendies crushed, sustenance must be found elsewhere. He must leave the apartment safe haven and venture out into the world to claim his future...... NEXT STAGE: CEDAR RAPIDS",
             "narrator",
             Some("thunder"),
         )
@@ -1110,12 +1110,12 @@ pub fn update_mom_victory_subtitles(
         2 => (
             "MOM - PROUD SENSEI",
             "ANIME FINALE | SCENE 3/4",
-            "\"Rise, my sweet Viking samurai. You have surpassed your old mother! Now fly to New York... an enormous menace named Lexie is wrecking Manhattan!\"",
+            "\"Rise, my sweet Viking samurai. You have surpassed your old mother! You must now leave this apartment and venture out into the city around you... an enormous menace named Lexie is threatening the city. She has climbed the Alliant Tower and now threatens the entire city! Beware the smelly garlic!\"",
         ),
         _ => (
             "NARRATOR - NEXT CHAPTER",
             "ANIME FINALE | SCENE 4/4",
-            "\"With tears of honor and fifty Manhattan tendies calling his name, Stan leaps into a new world... NEXT STAGE: NEW YORK CITY!\"",
+            "\"The honor swelled within Viking Stan's chest, for surely Valhalla had taken notice. With foes vanquished and tendies crushed, sustenance must be found elsewhere. He must leave the apartment safe haven and venture out into the world to claim his future......\nNEXT STAGE: CEDAR RAPIDS\"",
         ),
     };
     if let Ok(mut t) = spk_q.get_single_mut() {
@@ -3349,7 +3349,7 @@ pub fn enter_city_intro_cutscene(
                 .with_children(|hdr| {
                     hdr.spawn((
                         CityIntroSpeakerText,
-                        Text::new("NEW YORK CITY - AERIAL OVERLOOK"),
+                        Text::new("CEDAR RAPIDS - AERIAL OVERLOOK"),
                         TextFont {
                             font_size: 15.0,
                             ..default()
@@ -3358,7 +3358,7 @@ pub fn enter_city_intro_cutscene(
                     ));
                     hdr.spawn((
                         CityIntroBeatBadge,
-                        Text::new("MANHATTAN | SCENE 1/4"),
+                        Text::new("CEDAR RAPIDS | SCENE 1/4"),
                         TextFont {
                             font_size: 13.0,
                             ..default()
@@ -3369,7 +3369,7 @@ pub fn enter_city_intro_cutscene(
                 card.spawn((
                     CityIntroSubtitleText,
                     Text::new(
-                        "Welcome to New York City! Towering skyscrapers, rushing taxis, crowds, and 50 golden tendies stretch across Manhattan!",
+                        "Welcome to Cedar Rapids. As you leave your apartment for the first time, towering skyscrapers greet your approach. The bright sun sets your eyes ablaze as you gaze upon daylight for the first time. Fifty Golden Tendies await you as you breathe the fresh air into your lungs. Rejuvenated and on the prowl, tendies await........Valhalla awaits....",
                     ),
                     TextFont {
                         font_size: 20.0,
@@ -3382,7 +3382,7 @@ pub fn enter_city_intro_cutscene(
 
     if stats.cutscene_timer < 1.0 {
         speak_voice(
-            "Welcome to New York City! Towering skyscrapers, speeding cars, and fifty golden tendies stretch across Manhattan!",
+            "Welcome to Cedar Rapids. As you leave your apartment for the first time, towering skyscrapers greet your approach. The bright sun sets your eyes ablaze as you gaze upon daylight for the first time. Fifty Golden Tendies await you as you breathe the fresh air into your lungs. Rejuvenated and on the prowl, tendies await........Valhalla awaits....",
             "narrator",
         );
     }
@@ -3408,14 +3408,14 @@ pub fn update_city_intro_cutscene(
     } else if t < 11.2 {
         (
             1,
-            "High atop the Empire Citadel Tower, a King-Kong-sized menace is tearing Manhattan apart!",
+            "As you wipe the blinding sunlight from your eyes and peer upon the city's skyline for the first time, something is very wrong. Atop the Bill Gates tow-- er, the Alliant Energy tower, a King-Kong-sized colossus is laying waste to the skyline!!",
             "narrator",
             Some("thunder"),
         )
     } else if t < 17.5 {
         (
             2,
-            "Ha ha ha! Nobody stops Lexie and her extra-stinky pickled garlic cloves! Eat garlic fumes, tiny city!",
+            "Ha ha ha! Nobody stops Lexie and her extra-stinky pickled garlic cloves! Eat garlic fumes, tiny Cedar Rapids. Bill Gates sends his regards...",
             "lexie",
             Some("garlic_throw"),
         )
@@ -3511,23 +3511,23 @@ pub fn update_city_intro_subtitles(
 ) {
     let (speaker, badge, line) = match stats.cutscene_beat {
         0 => (
-            "NEW YORK CITY - AERIAL OVERLOOK",
-            "MANHATTAN | SCENE 1/4",
-            "\"Welcome to New York City! Towering skyscrapers, speeding cars, crowds, and 50 golden tendies span across Manhattan!\"",
+            "CEDAR RAPIDS - AERIAL OVERLOOK",
+            "CEDAR RAPIDS | SCENE 1/4",
+            "\"Welcome to Cedar Rapids. As you leave your apartment for the first time, towering skyscrapers greet your approach. The bright sun sets your eyes ablaze as you gaze upon daylight for the first time. Fifty Golden Tendies await you as you breathe the fresh air into your lungs. Rejuvenated and on the prowl, tendies await........Valhalla awaits....\"",
         ),
         1 => (
-            "EMPIRE CITADEL TOWER",
-            "MANHATTAN | SCENE 2/4",
-            "\"Look! High atop the Empire Citadel Tower, a King-Kong-sized colossus is tearing the skyline apart!\"",
+            "CEDAR RAPIDS - ALLIANT TOWER",
+            "CEDAR RAPIDS | SCENE 2/4",
+            "\"As you wipe the blinding sunlight from your eyes and peer upon the city's skyline for the first time, something is very wrong. Atop the Bill Gates tow-- er, the Alliant Energy tower, a King-Kong-sized colossus is laying waste to the skyline!!\"",
         ),
         2 => (
             "LEXIE - PICKLED GARLIC TITAN",
-            "MANHATTAN | SCENE 3/4",
-            "\"HAHAHA! Nobody stops Lexie and her extra-stinky Pickled Garlic Cloves! Eat garlic fumes, tiny New York!\"",
+            "CEDAR RAPIDS | SCENE 3/4",
+            "\"HAHAHA! Nobody stops Lexie and her extra-stinky Pickled Garlic Cloves! Eat garlic fumes, tiny Cedar Rapids. Bill Gates sends his regards...\"",
         ),
         _ => (
             "MISSION BRIEFING - SKYSCRAPER TITAN",
-            "MANHATTAN | SCENE 4/4",
+            "CEDAR RAPIDS | SCENE 4/4",
             "\"Use the corner radar to collect all 50 TENDIES! Grow to SKYSCRAPER SCALE, dodge the cars & garlic fumes, and defeat Lexie!\"",
         ),
     };
@@ -4884,7 +4884,7 @@ pub fn update_city_traffic(
 
             if stats.has_ranch_shield {
                 stats.has_ranch_shield = false;
-                stats.hint_text = "Ranch Shield blocked a speeding NYC Taxi!".to_string();
+                stats.hint_text = "Ranch Shield blocked a speeding CR uber driver".to_string();
             } else {
                 // A heart-costing hit at human size throws Stan as a ragdoll (on foot: legs swept
                 // out from under him; on the scooter: thrown off over it). The shield and the
@@ -4904,7 +4904,7 @@ pub fn update_city_traffic(
                 stats.hearts -= 1;
                 play_sfx("hit");
                 stats.hint_text =
-                    "HIT BY NYC TRAFFIC! Jump or [SHIFT / ROLL] through cars!".to_string();
+                    "HIT BY CR TRAFFIC! Jump or [SHIFT / ROLL] through cars!".to_string();
                 if stats.hearts <= 0 {
                     play_sfx("gameover");
                     next_state.set(GameState::GameOver);
@@ -5596,10 +5596,10 @@ pub fn update_city_lexie(
             // the victory cutscene never loses the unlock.
             stats.game_beaten = true;
             crate::ui::save_game_checkpoint("city", &stats);
-            stats.hint_text = "LEXIE DEFEATED! NEW YORK CITY SAVED!".to_string();
+            stats.hint_text = "LEXIE DEFEATED! CEDAR RAPIDS IS SAVED!".to_string();
             play_sfx("win");
             speak_voice(
-                "Oh no! My pickled garlic empire! You win, giant Viking Stan!",
+                "Oh no! My pickled garlic scented candle empire has been defeated! You have won this battle but Valhalla demands a higher sacrifice!",
                 "lexie",
             );
             commands.entity(lexie_ent).despawn_recursive();

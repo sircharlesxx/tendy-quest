@@ -537,11 +537,11 @@ impl PlayerStats {
         }
         if self.in_city {
             return match self.tendies {
-                0..=11 => "NYC Street Brawler",
-                12..=24 => "Subway Crusher",
-                25..=37 => "Midrise Mutant",
-                38..=49 => "Empire Titan",
-                _ => "SKYSCRAPER KAIJU - SMASH LEXIE!",
+                0..=11 => "CR Pub Brawler",
+                12..=24 => "CRST Crusher",
+                25..=37 => "Alliant Executioner",
+                38..=49 => "The Paramount Punisher",
+                _ => "Black Sheep Bare Knuckle Champion -- SMASH LEXIE",
             };
         }
         if self.enraged {
