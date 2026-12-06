@@ -128,6 +128,15 @@ pub struct PlayerStats {
     pub casino_open: bool,
     /// The casino jazz band tip menu is open (game paused, cursor free, no pause menu).
     pub jazz_tip_open: bool,
+    /// Set by the stairwell (or `?casino_intro=1`): play the casino entrance cutscene on arrival.
+    pub casino_intro_pending: bool,
+    /// The casino entrance cutscene is running (`casino_intro.rs`): player input, HUD and the
+    /// follow camera are off.
+    pub casino_intro_playing: bool,
+    /// A tarot card cutscene (dealer hand-over / Sweeney jackpot party) is running (`tarot.rs`).
+    pub tarot_scene_playing: bool,
+    /// Casino tarot quest cards in the inventory (0..=6); 6 unlocks the Stargate Coaster.
+    pub tarot_cards_found: u8,
     /// True while playing one of the 3D physics arcade machines (`casino_arcade.rs`).
     pub arcade_open: bool,
     /// One-frame grace flag set when closing the casino/bartender modal so Esc doesn't also open Pause.
@@ -291,6 +300,10 @@ impl Default for PlayerStats {
             tendy_wendies: 100,
             casino_open: false,
             jazz_tip_open: false,
+            casino_intro_pending: false,
+            casino_intro_playing: false,
+            tarot_scene_playing: false,
+            tarot_cards_found: 0,
             arcade_open: false,
             casino_esc_grace: false,
             in_casino_level: false,

@@ -76,6 +76,8 @@ pub struct CasinoPlugin;
 impl Plugin for CasinoPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CasinoGameState>()
+            .init_resource::<CasinoTarotLink>()
+            .add_systems(Update, sync_tarot_link.run_if(in_state(GameState::CasinoPlay)))
             .init_resource::<Casino3dSync>()
             .add_systems(Startup, setup_casino_textures)
             .add_systems(OnEnter(GameState::CasinoPlay), enter_casino_play)
@@ -130,6 +132,7 @@ pub(crate) struct CasinoArt {
     pub(crate) billary_portrait: Handle<Image>,    // Billary Clinton 3 Card Poker dealer portrait
     pub(crate) sydney_topper: Handle<Image>,       // Sydney's Sweeney Slot cabinet topper
     pub(crate) sydney_neon: Handle<Image>,         // Sydney's Sweeney Slot neon wall sign
+    pub(crate) tarot_cards: [Handle<Image>; 8],    // Tarot quest cards (order of `TAROT_CARDS` in tarot.rs)
     pub(crate) card_back: Handle<Image>,           // Royal crimson & gold card back
     pub(crate) card_faces: Vec<Handle<Image>>,     // 52 crisp playing card faces (suit * 13 + rank - 1)
     pub(crate) env_cubemap: Handle<Image>,         // Procedural neon-gold Casino IBL reflection cubemap
@@ -817,6 +820,114 @@ fn paint_blackjack_felt() -> Image {
     c.into_image()
 }
 
+/// 80x128 tarot card for the casino quest: midnight-purple face, gold border, Roman numeral, a
+/// simple emblem, the card's name and the all-seeing eye. `idx` follows `TAROT_CARDS` in tarot.rs:
+/// Magician, Fool, Wheel of Fortune, Emperor, Star, Devil, Tower, Moon.
+fn paint_tarot_card(idx: usize) -> Image {
+    let mut c = PxCanvas::new(80, 128);
+    c.fill_grad([40, 14, 70], [16, 6, 34]);
+    c.border_frame(3, [236, 190, 80, 255]);
+    c.rect(6, 6, 73, 6, [236, 190, 80, 160]);
+    c.rect(6, 121, 73, 121, [236, 190, 80, 160]);
+    let gold = [255, 214, 96, 255];
+    let pale = [250, 236, 200, 255];
+    let (numeral, name1, name2) = match idx {
+        0 => ("I", "THE", "MAGICIAN"),
+        1 => ("0", "THE", "FOOL"),
+        2 => ("X", "WHEEL OF", "FORTUNE"),
+        3 => ("IV", "THE", "EMPEROR"),
+        4 => ("XVII", "THE", "STAR"),
+        5 => ("XV", "THE", "DEVIL"),
+        6 => ("XVI", "THE", "TOWER"),
+        _ => ("XVIII", "THE", "MOON"),
+    };
+    c.text_centered(numeral, 11, 1, gold);
+    // Emblem (centre ~ (40, 56))
+    match idx {
+        0 => {
+            // Wand raised beneath an infinity sign
+            c.line(40.0, 44.0, 40.0, 76.0, 1.6, pale);
+            c.circle(40.0, 43.0, 2.6, gold);
+            c.ellipse(33.0, 34.0, 6.0, 3.6, gold);
+            c.ellipse(33.0, 34.0, 4.0, 1.8, [40, 14, 70, 255]);
+            c.ellipse(47.0, 34.0, 6.0, 3.6, gold);
+            c.ellipse(47.0, 34.0, 4.0, 1.8, [40, 14, 70, 255]);
+        }
+        1 => {
+            // Sun over a cliff edge, a little dog
+            c.circle(54.0, 36.0, 7.0, [255, 200, 70, 255]);
+            c.rect(14, 64, 46, 80, [110, 80, 60, 255]);
+            c.line(46.0, 64.0, 58.0, 80.0, 1.0, [110, 80, 60, 255]);
+            c.circle(30.0, 56.0, 4.0, pale);
+            c.rect(28, 58, 32, 64, pale);
+        }
+        2 => {
+            // Spoked wheel
+            c.circle(40.0, 56.0, 17.0, gold);
+            c.circle(40.0, 56.0, 14.5, [40, 14, 70, 255]);
+            for k in 0..8 {
+                let a = k as f32 * std::f32::consts::FRAC_PI_4;
+                c.line(40.0, 56.0, 40.0 + a.cos() * 14.0, 56.0 + a.sin() * 14.0, 0.8, gold);
+            }
+            c.circle(40.0, 56.0, 3.5, pale);
+        }
+        3 => {
+            // Crown above a throne
+            c.rect(26, 44, 54, 52, gold);
+            for x in [27.0_f32, 40.0, 53.0] {
+                c.line(x, 44.0, x, 34.0, 2.0, gold);
+                c.circle(x, 33.0, 2.2, [230, 40, 60, 255]);
+            }
+            c.rect(28, 58, 52, 78, [120, 30, 40, 255]);
+            c.rect(30, 60, 50, 70, [170, 50, 60, 255]);
+        }
+        4 => {
+            // Big eight-point star with small stars around
+            for k in 0..8 {
+                let a = k as f32 * std::f32::consts::FRAC_PI_4;
+                let r = if k % 2 == 0 { 17.0 } else { 9.0 };
+                c.line(40.0, 54.0, 40.0 + a.cos() * r, 54.0 + a.sin() * r, 1.6, pale);
+            }
+            c.circle(40.0, 54.0, 4.0, gold);
+            for (x, y) in [(18.0_f32, 34.0_f32), (62.0, 36.0), (20.0, 74.0), (60.0, 74.0)] {
+                c.sparkle(x, y, 3.0, [255, 240, 200, 255]);
+            }
+        }
+        5 => {
+            // Horned head with burning eyes
+            c.circle(40.0, 58.0, 12.0, [150, 30, 40, 255]);
+            c.line(30.0, 50.0, 22.0, 34.0, 2.4, [150, 30, 40, 255]);
+            c.line(50.0, 50.0, 58.0, 34.0, 2.4, [150, 30, 40, 255]);
+            c.circle(35.0, 56.0, 2.0, [255, 220, 60, 255]);
+            c.circle(45.0, 56.0, 2.0, [255, 220, 60, 255]);
+            c.line(34.0, 64.0, 46.0, 64.0, 1.0, [40, 10, 16, 255]);
+        }
+        6 => {
+            // Tower struck by lightning
+            c.rect(32, 40, 48, 80, [120, 110, 120, 255]);
+            c.rect(30, 36, 50, 41, [140, 130, 140, 255]);
+            c.rect(37, 50, 42, 56, [255, 200, 70, 255]);
+            c.line(58.0, 26.0, 48.0, 40.0, 1.4, [255, 240, 120, 255]);
+            c.line(48.0, 40.0, 54.0, 42.0, 1.4, [255, 240, 120, 255]);
+            c.line(54.0, 42.0, 44.0, 54.0, 1.4, [255, 240, 120, 255]);
+        }
+        _ => {
+            // Crescent moon over two towers
+            c.circle(40.0, 46.0, 13.0, pale);
+            c.circle(46.0, 42.0, 12.0, [40, 14, 70, 255]);
+            c.rect(16, 64, 24, 82, [100, 90, 110, 255]);
+            c.rect(56, 64, 64, 82, [100, 90, 110, 255]);
+        }
+    }
+    // The all-seeing eye beneath every emblem
+    c.ellipse(40.0, 89.0, 10.0, 4.6, pale);
+    c.circle(40.0, 89.0, 3.6, [60, 180, 90, 255]);
+    c.circle(40.0, 89.0, 1.6, [10, 10, 16, 255]);
+    c.text_centered(name1, 100, 1, gold);
+    c.text_centered(name2, 110, 1, gold);
+    c.into_image()
+}
+
 /// 256x160 elliptical 3 Card Poker layout decal: crimson felt, PAIR PLUS / ANTE / PLAY circles.
 fn paint_poker_felt() -> Image {
     let mut c = PxCanvas::new(256, 160);
@@ -1178,7 +1289,7 @@ fn paint_return_portal_sign() -> Image {
     c.fill_grad([34, 12, 68], [92, 18, 114]);
     c.border_frame(4, [96, 238, 255, 255]);
     c.text_centered("PUB 217", 12, 2, [255, 226, 98, 255]);
-    c.text_centered("PORTAL", 35, 2, [255, 118, 218, 255]);
+    c.text_centered("STAIRWELL", 35, 2, [255, 118, 218, 255]);
     c.into_image()
 }
 
@@ -1281,6 +1392,7 @@ fn setup_casino_textures(mut commands: Commands, mut images: ResMut<Assets<Image
         billary_portrait: images.add(paint_billary_portrait()),
         sydney_topper: images.add(paint_sydney_topper()),
         sydney_neon: images.add(paint_sydney_neon()),
+        tarot_cards: std::array::from_fn(|i| images.add(paint_tarot_card(i))),
         card_back,
         card_faces,
         env_cubemap: images.add(paint_casino_env_cubemap()),
@@ -1330,6 +1442,35 @@ struct CasinoSparkle {
     base: Vec3,
     phase: f32,
 }
+
+/// A casino moment that can earn a tarot card (`tarot.rs` decides whether it's new).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum TarotTrigger {
+    PokerFlush,
+    PokerStraight,
+    BlackjackNatural,
+    BlackjackDoubleWin,
+    SweeneyJackpot,
+    BuffaloJackpot,
+}
+
+/// Hand-off between the casino games and `tarot.rs`: triggers raised this frame, and whether
+/// Sweeney's tarot card is already found (stops the 1-in-20 jackpot boost once it is).
+#[derive(Resource, Default)]
+pub(crate) struct CasinoTarotLink {
+    pub(crate) queue: Vec<TarotTrigger>,
+    pub(crate) sweeney_found: bool,
+    /// The Buffalo Stampede tarot card is found (stops its 1-in-20 boost).
+    pub(crate) buffalo_found: bool,
+    /// Blackjack table the player is at (which Chillary to film).
+    pub(crate) bj_table: usize,
+    /// Slot cabinet the player is at (where the jackpot party happens).
+    pub(crate) slot_cab: usize,
+}
+
+/// Hinge of the wooden stairwell door on the south wall (swung open by `casino_intro.rs`).
+#[derive(Component)]
+pub(crate) struct CasinoEntranceDoor;
 
 #[derive(Component)]
 struct CasinoPortalSpin {
@@ -1393,7 +1534,12 @@ fn enter_casino_play(
     stats.phone_open = false;
     *sync = Casino3dSync::default();
     game.display_tw = stats.tendy_wendies as f32;
-    stats.hint_text = "WELCOME TO TENDY PALACE CASINO! Chillary Clinton deals all 3 Blackjack tables, smooth jazz plays, and Buffalo & Lucky Ladies slots await!".to_string();
+    stats.hint_text = "WELCOME TO TENDY PALACE CASINO! Blackjack with Chillary, 3 Card Poker with Billary, slots, the arcade and a live jazz band await!".to_string();
+    // Arriving down the stairwell: the sage's welcome plays first (`casino_intro.rs`)
+    if stats.casino_intro_pending {
+        stats.casino_intro_pending = false;
+        stats.casino_intro_playing = true;
+    }
     stats.hint_bump = stats.hint_bump.wrapping_add(1);
 
     for (mut node, mut vis) in &mut hud_q {
@@ -1957,16 +2103,16 @@ fn enter_casino_play(
         CasinoLevelEntity,
         Mesh3d(unit_box.clone()),
         MeshMaterial3d(gold_trim_mat.clone()),
-        Transform::from_translation(orig + Vec3::new(0.0, 0.015, 0.0))
-            .with_scale(Vec3::new(5.4, 0.03, 39.0)),
+        Transform::from_translation(orig + Vec3::new(0.0, 0.015, 1.3))
+            .with_scale(Vec3::new(5.4, 0.03, 41.4)),
     ));
     commands.spawn((
         LevelEntity,
         CasinoLevelEntity,
         Mesh3d(unit_box.clone()),
         MeshMaterial3d(red_runner_mat.clone()),
-        Transform::from_translation(orig + Vec3::new(0.0, 0.025, 0.0))
-            .with_scale(Vec3::new(4.8, 0.03, 38.6)),
+        Transform::from_translation(orig + Vec3::new(0.0, 0.025, 1.3))
+            .with_scale(Vec3::new(4.8, 0.03, 41.2)),
     ));
     for sx in [-8.5_f32, 8.5] {
         for sz in [-12.0_f32, -4.0, 4.0, 12.0] {
@@ -2759,33 +2905,99 @@ fn enter_casino_play(
         Transform::from_translation(cashier_p + Vec3::Y * 1.92).with_scale(Vec3::splat(0.30)),
     ));
 
-    // SOUTH WALL: Swirling Magic Return Portal to Pub 217
-    let port_p = orig + Vec3::new(0.0, 2.8, 20.6);
+    // SOUTH WALL: heavy wooden door at the foot of the Pub 217 stairwell. The crew comes through
+    // it in the entrance cutscene (`casino_intro.rs`); it's locked from this side.
+    let _ = (portal_core_mat, portal_ring_mesh, neon_cyan_mat);
+    let door_wood = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.30, 0.17, 0.08),
+        perceptual_roughness: 0.85,
+        ..default()
+    });
+    let door_frame_wood = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.18, 0.10, 0.05),
+        perceptual_roughness: 0.9,
+        ..default()
+    });
+    let stair_dark = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.02, 0.015, 0.01),
+        unlit: true,
+        ..default()
+    });
+    // Dark stairwell behind the doorway (seen when the door swings open)
     commands.spawn((
         LevelEntity,
         CasinoLevelEntity,
-        Mesh3d(unit_cyl.clone()),
-        MeshMaterial3d(portal_core_mat),
-        Transform::from_translation(port_p)
-            .with_rotation(Quat::from_rotation_x(FRAC_PI_2))
-            .with_scale(Vec3::new(2.05, 0.14, 2.55)),
+        Mesh3d(unit_box.clone()),
+        MeshMaterial3d(stair_dark),
+        Transform::from_translation(orig + Vec3::new(0.0, 2.1, 21.97)).with_scale(Vec3::new(2.8, 4.2, 0.04)),
     ));
+    // Frame: two posts and a lintel
+    for (x, y, sx, sy) in [(-1.6_f32, 2.25_f32, 0.32_f32, 4.5_f32), (1.6, 2.25, 0.32, 4.5), (0.0, 4.4, 3.52, 0.34)] {
+        commands.spawn((
+            LevelEntity,
+            CasinoLevelEntity,
+            Mesh3d(unit_box.clone()),
+            MeshMaterial3d(door_frame_wood.clone()),
+            Transform::from_translation(orig + Vec3::new(x, y, 21.82)).with_scale(Vec3::new(sx, sy, 0.36)),
+        ));
+    }
+    // Door leaf on its hinge (left post); `CasinoEntranceDoor` swings it open in the cutscene
+    commands
+        .spawn((
+            LevelEntity,
+            CasinoLevelEntity,
+            CasinoEntranceDoor,
+            Transform::from_translation(orig + Vec3::new(-1.42, 0.0, 21.84)),
+            Visibility::default(),
+        ))
+        .with_children(|d| {
+            d.spawn((
+                Mesh3d(unit_box.clone()),
+                MeshMaterial3d(door_wood.clone()),
+                Transform::from_xyz(1.42, 2.1, 0.0).with_scale(Vec3::new(2.84, 4.2, 0.14)),
+            ));
+            // Vertical planks
+            for k in 0..5 {
+                d.spawn((
+                    Mesh3d(unit_box.clone()),
+                    MeshMaterial3d(door_frame_wood.clone()),
+                    Transform::from_xyz(0.29 + k as f32 * 0.565, 2.1, -0.075).with_scale(Vec3::new(0.03, 4.1, 0.02)),
+                ));
+            }
+            // Iron straps & ring pull
+            for y in [0.9_f32, 3.3] {
+                d.spawn((
+                    Mesh3d(unit_box.clone()),
+                    MeshMaterial3d(dark_metal_mat.clone()),
+                    Transform::from_xyz(1.1, y, -0.08).with_scale(Vec3::new(2.1, 0.14, 0.03)),
+                ));
+            }
+            d.spawn((
+                Mesh3d(meshes.add(Torus::new(0.07, 0.10))),
+                MeshMaterial3d(gold_trim_mat.clone()),
+                Transform::from_xyz(2.45, 2.0, -0.11).with_rotation(Quat::from_rotation_x(FRAC_PI_2)),
+            ));
+        });
+    // Warm lamps either side of the door
+    for x in [-2.3_f32, 2.3] {
+        commands.spawn((
+            LevelEntity,
+            CasinoLevelEntity,
+            Mesh3d(unit_sphere.clone()),
+            MeshMaterial3d(neon_gold_mat.clone()),
+            Transform::from_translation(orig + Vec3::new(x, 3.2, 21.85)).with_scale(Vec3::splat(0.16)),
+        ));
+    }
     commands.spawn((
         LevelEntity,
         CasinoLevelEntity,
-        CasinoPortalSpin { speed: 1.8 },
-        Mesh3d(portal_ring_mesh.clone()),
-        MeshMaterial3d(neon_pink_mat.clone()),
-        Transform::from_translation(port_p).with_scale(Vec3::new(1.05, 1.25, 1.0)),
-    ));
-    commands.spawn((
-        LevelEntity,
-        CasinoLevelEntity,
-        CasinoPortalSpin { speed: -2.4 },
-        Mesh3d(portal_ring_mesh),
-        MeshMaterial3d(neon_cyan_mat),
-        Transform::from_translation(port_p + Vec3::new(0.0, 0.0, -0.15))
-            .with_scale(Vec3::new(0.84, 1.02, 1.0)),
+        PointLight {
+            color: Color::srgb(1.0, 0.78, 0.45),
+            intensity: 90_000.0,
+            range: 9.0,
+            ..default()
+        },
+        Transform::from_translation(orig + Vec3::new(0.0, 3.6, 20.4)),
     ));
     commands.spawn((
         LevelEntity,
@@ -2805,7 +3017,7 @@ fn enter_casino_play(
             .with_scale(Vec3::new(3.65, 1.40, 0.06)),
     ));
 
-    // Glowing floor rings: 3 Blackjack tables, 8 Slot cabinets, the Cashier and the Pub 217 portal
+    // Glowing floor rings: card tables, 8 Slot cabinets and the Cashier (the stairwell door is locked)
     let mut stations: Vec<(CasinoStationKind, usize, Vec3, Color)> = Vec::new();
     for (ti, (tp, yaw)) in BJ_TABLES.iter().enumerate() {
         let p = *tp + Quat::from_rotation_y(*yaw) * Vec3::new(0.0, 0.16, 3.0);
@@ -2825,7 +3037,6 @@ fn enter_casino_play(
         }
     }
     stations.push((CasinoStationKind::Cashier, 0, Vec3::new(0.0, 0.16, -13.2), Color::srgb(0.98, 0.88, 0.34)));
-    stations.push((CasinoStationKind::ReturnPortal, 0, Vec3::new(0.0, 0.16, 17.8), Color::srgb(0.32, 0.94, 1.0)));
     for (kind, idx, local_p, color) in stations {
         let l = color.to_linear();
         let mat = materials.add(StandardMaterial {
@@ -3212,6 +3423,10 @@ struct CasinoGameState {
     pk_reveal_timer: f32,
     pk_msg: String,
     pk_hands: u32,
+    // Tarot quest hand-off (see `CasinoTarotLink`)
+    tarot_queue: Vec<TarotTrigger>,
+    sweeney_found: bool,
+    buffalo_found: bool,
     // Slots
     slot_theme: SlotTheme,
     slot_cab: usize,
@@ -3281,6 +3496,9 @@ impl Default for CasinoGameState {
             pk_msg: "Billary: Pull up a stool. Pick your Ante, add Pair Plus if you're feelin' lucky, and DEAL!"
                 .to_string(),
             pk_hands: 0,
+            tarot_queue: Vec::new(),
+            sweeney_found: false,
+            buffalo_found: false,
             slot_theme: SlotTheme::Buffalo,
             slot_cab: 1,
             slot_bet: 10,
@@ -3490,7 +3708,7 @@ fn evaluate_slots(grid: &[[usize; 3]; 3], theme: SlotTheme, bet: u32) -> (u32, V
 // =================================================================================================
 
 #[derive(Component)]
-struct CasinoUiRoot;
+pub(crate) struct CasinoUiRoot;
 
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
 enum CasinoActionBtn {
@@ -3609,7 +3827,23 @@ fn finish_slot_spin(stats: &mut PlayerStats, game: &mut CasinoGameState) {
 
     let (base_payout, lines, mut msg) = evaluate_slots(&game.slot_grid, game.slot_theme, game.slot_bet);
     let mult = game.slot_bonus_mult.max(1);
-    let payout = base_payout * mult;
+    let mut payout = base_payout * mult;
+    let sweeney_jackpot =
+        game.slot_cab == SYDNEY_CAB && (0..3).all(|col| game.slot_grid[col][1] == BLONDE_SYMBOL);
+    if sweeney_jackpot {
+        let bonus = game.slot_bet * SWEENEY_JACKPOT_BETS;
+        payout += bonus;
+        msg = format!("SWEENEY'S JACKPOT! THREE BLONDES! +{} TW! {}", bonus, msg);
+        game.tarot_queue.push(TarotTrigger::SweeneyJackpot);
+    }
+    let buffalo_jackpot = game.slot_theme == SlotTheme::Buffalo
+        && (0..3).all(|col| game.slot_grid[col][1] == BUFFALO_SYMBOL);
+    if buffalo_jackpot {
+        let bonus = game.slot_bet * SWEENEY_JACKPOT_BETS;
+        payout += bonus;
+        msg = format!("BUFFALO JACKPOT! +{} TW! {}", bonus, msg);
+        game.tarot_queue.push(TarotTrigger::BuffaloJackpot);
+    }
     if mult > 1 && payout > 0 {
         msg = format!("[{}x FREE SPIN] {}", mult, msg);
     }
@@ -3732,6 +3966,7 @@ fn start_blackjack_deal(stats: &mut PlayerStats, game: &mut CasinoGameState) {
         let (payout, msg) = match (ptot == 21, dtot == 21) {
             (true, false) => {
                 game.bj_streak += 1;
+                game.tarot_queue.push(TarotTrigger::BlackjackNatural);
                 let p = game.bj_bet + (game.bj_bet * 3) / 2;
                 play_sfx("slot_jackpot");
                 (p, format!("Chillary: NATURAL BLACKJACK! Won {} TW!{}", p, pair_bonus))
@@ -3905,6 +4140,13 @@ fn settle_poker_hand(stats: &mut PlayerStats, game: &mut CasinoGameState) {
     let (p_hand, p_score) = eval_three_card(&game.pk_player);
     let (d_hand, d_score) = eval_three_card(&game.pk_dealer);
     let wager = ante + pp + if game.pk_played { ante } else { 0 };
+    // Tarot: a flush or straight in either hand (player's or Billary's) uncovers a card
+    if [p_hand, d_hand].iter().any(|h| matches!(h, PkHand::Flush | PkHand::StraightFlush)) {
+        game.tarot_queue.push(TarotTrigger::PokerFlush);
+    }
+    if [p_hand, d_hand].iter().any(|h| matches!(h, PkHand::Straight | PkHand::StraightFlush)) {
+        game.tarot_queue.push(TarotTrigger::PokerStraight);
+    }
 
     let mut payout = 0u32;
     let mut notes: Vec<String> = Vec::new();
@@ -4053,6 +4295,26 @@ fn start_slot_spin(stats: &mut PlayerStats, game: &mut CasinoGameState) {
             game.slot_stop[col] = (game.next_u64() % 12) as usize;
         }
     }
+    // Tarot jackpots (1 in 20 until their card is found): Sweeney's three blondes, or three
+    // Wild Buffalo across the centre on any Buffalo machine
+    let boost_symbol = if game.slot_cab == SYDNEY_CAB && !game.sweeney_found {
+        Some(BLONDE_SYMBOL)
+    } else if game.slot_theme == SlotTheme::Buffalo && !game.buffalo_found {
+        Some(BUFFALO_SYMBOL)
+    } else {
+        None
+    };
+    if let Some(sym) = boost_symbol {
+        if game.next_u64() % SWEENEY_JACKPOT_ODDS == 0 {
+            for col in 0..3 {
+                if !game.slot_held[col] {
+                    if let Some(i) = slot_strip(game.slot_theme, col).iter().position(|&s| s == sym) {
+                        game.slot_stop[col] = i;
+                    }
+                }
+            }
+        }
+    }
     game.slot_cab_stops[game.slot_cab] = game.slot_stop;
     game.slot_target = grid_from_stops(game.slot_theme, game.slot_stop);
     let c0_mid = game.slot_target[0][1];
@@ -4100,7 +4362,7 @@ fn update_casino_stations(
     let Some(art) = art else {
         return;
     };
-    if !stats.in_casino_level || stats.casino_open || stats.arcade_open || help.open {
+    if !stats.in_casino_level || stats.casino_open || stats.arcade_open || stats.casino_intro_playing || stats.tarot_scene_playing || help.open {
         for e in &prompt_q {
             commands.entity(e).despawn_recursive();
         }
@@ -4227,6 +4489,9 @@ fn update_blackjack_dealer_timer(
     game.bj_phase = BjPhase::Settled;
     let (payout, msg) = if dtot > 21 || ptot > dtot {
         game.bj_streak += 1;
+        if was_doubled {
+            game.tarot_queue.push(TarotTrigger::BlackjackDoubleWin);
+        }
         let streak_pct = if game.bj_streak >= 3 {
             25
         } else if game.bj_streak == 2 {
@@ -4324,7 +4589,7 @@ fn handle_casino_modal_input(
     btn_q: Query<(&Interaction, &CasinoActionBtn), Changed<Interaction>>,
     ui_q: Query<Entity, With<CasinoUiRoot>>,
 ) {
-    if !stats.casino_open {
+    if !stats.casino_open || stats.tarot_scene_playing {
         return;
     }
     if keys.just_pressed(KeyCode::Escape) {
@@ -5252,11 +5517,19 @@ const BJ_TABLES: [(Vec3, f32); 3] = [
     (Vec3::new(6.6, 0.0, -5.0), -0.34),
 ];
 /// Index in `BJ_TABLES` of the 3 Card Poker table (left of the entrance).
-const POKER_TABLE: usize = 1;
+pub(crate) const POKER_TABLE: usize = 1;
 const SLOT_CABS: usize = 8;
 /// The Lucky Ladies cabinet re-skinned as "Sydney's Sweeney Slot" (same reels & payouts),
 /// second from the entrance on the east wall, with a neon sign on the wall behind it.
-const SYDNEY_CAB: usize = 6;
+pub(crate) const SYDNEY_CAB: usize = 6;
+/// Chance (1 in N) per spin of Sweeney's Jackpot (3 blondes) on her machine until her tarot card is found.
+const SWEENEY_JACKPOT_ODDS: u64 = 20;
+/// Sweeney's Jackpot bonus on top of the line win, in bets.
+const SWEENEY_JACKPOT_BETS: u32 = 50;
+/// The blonde lady symbol (Skye) on the Lucky Ladies reels.
+const BLONDE_SYMBOL: usize = 2;
+/// The Wild Buffalo symbol on the Buffalo Stampede reels.
+const BUFFALO_SYMBOL: usize = 0;
 const CARD_FLIGHT_SECS: f32 = 0.38;
 /// Table-local anchors (table faces +Z toward the player; Chillary stands at -Z).
 const BJ_SHOE_LOCAL: Vec3 = Vec3::new(-1.2, 1.46, -1.0);
@@ -5323,6 +5596,24 @@ fn slot_cab_pose(i: usize) -> (Vec3, f32) {
     } else {
         (Vec3::new(15.5, 0.0, z), -FRAC_PI_2)
     }
+}
+
+/// World position of the dealer's head at card table `i` (Chillary or Billary), and the table's
+/// rotation (players sit on its +Z side).
+pub(crate) fn dealer_head_world(i: usize) -> (Vec3, Quat) {
+    let (p, r) = bj_table_pose(i);
+    (p + r * Vec3::new(0.0, 2.15, -2.05), r)
+}
+
+/// World position and rotation of card table `i` (players sit on its +Z side, dealer at -Z).
+pub(crate) fn card_table_world(i: usize) -> (Vec3, Quat) {
+    bj_table_pose(i)
+}
+
+/// World position and rotation of slot cabinet `cab` (players stand on its +Z side).
+pub(crate) fn slot_cab_world(cab: usize) -> (Vec3, Quat) {
+    let (p, yaw) = slot_cab_pose(cab);
+    (CASINO_LEVEL_ORIGIN + p, Quat::from_rotation_y(yaw))
 }
 
 fn bj_table_pose(i: usize) -> (Vec3, Quat) {
@@ -5524,7 +5815,7 @@ struct CasinoCoin {
 }
 
 #[derive(Resource)]
-struct CasinoFxAssets {
+pub(crate) struct CasinoFxAssets {
     card_front_mesh: Handle<Mesh>,
     card_back_mesh: Handle<Mesh>,
     chip_mesh: Handle<Mesh>,
@@ -5586,6 +5877,10 @@ fn update_chillary_dealers(
 ) {
     let t = time.elapsed_secs();
     for (p, mut tf) in &mut q {
+        // A tarot scene (Billary's sax dance, Chillary's dark queen) drives this rig itself
+        if crate::tarot::dealer_staged(p.table_idx) {
+            continue;
+        }
         let ph = p.table_idx as f32 * 1.7;
         let pulse = if p.table_idx == game.active_card_table() { sync.deal_pulse } else { 0.0 };
         match p.kind {
@@ -5917,7 +6212,7 @@ fn spawn_chips(commands: &mut Commands, fx: &CasinoFxAssets, table: usize, start
     }
 }
 
-fn spawn_coin_burst(
+pub(crate) fn spawn_coin_burst(
     commands: &mut Commands,
     fx: &CasinoFxAssets,
     origin: Vec3,
@@ -6213,6 +6508,26 @@ fn update_poker_bet_markers(
     }
 }
 
+/// Moves tarot triggers raised by the games to `CasinoTarotLink` for `tarot.rs`.
+fn sync_tarot_link(mut game: ResMut<CasinoGameState>, mut link: ResMut<CasinoTarotLink>) {
+    if !game.tarot_queue.is_empty() {
+        let q: Vec<TarotTrigger> = game.tarot_queue.drain(..).collect();
+        link.queue.extend(q);
+    }
+    if game.sweeney_found != link.sweeney_found {
+        game.sweeney_found = link.sweeney_found;
+    }
+    if game.buffalo_found != link.buffalo_found {
+        game.buffalo_found = link.buffalo_found;
+    }
+    if link.slot_cab != game.slot_cab {
+        link.slot_cab = game.slot_cab;
+    }
+    if link.bj_table != game.bj_table {
+        link.bj_table = game.bj_table;
+    }
+}
+
 fn update_casino_coins(
     mut commands: Commands,
     time: Res<Time<Real>>,
@@ -6468,6 +6783,9 @@ fn update_casino_station_camera(
     mut player_q: Query<(&mut Visibility, &mut Transform), With<Player>>,
     mut cam_q: Query<(&mut Transform, &mut Projection), (With<Camera3d>, Without<Player>)>,
 ) {
+    if stats.tarot_scene_playing {
+        return;
+    }
     if !stats.casino_open {
         if sync.seated && !stats.arcade_open {
             sync.seated = false;
@@ -6621,7 +6939,7 @@ fn update_casino_summon_city_squad(
     mut btn_q: Query<(&Interaction, &mut BackgroundColor, &mut BorderColor), With<CasinoSummonBtn>>,
     mut text_q: Query<&mut Text, With<CasinoSummonText>>,
 ) {
-    let hidden = stats.casino_open || stats.arcade_open || help.open;
+    let hidden = stats.casino_open || stats.arcade_open || stats.casino_intro_playing || help.open;
     for mut node in &mut root_q {
         let want = if hidden { Display::None } else { Display::Flex };
         if node.display != want {

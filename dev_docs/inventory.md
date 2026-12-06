@@ -90,6 +90,12 @@ Current items:
 | Estus Flask | Bag | — | Estus flask count |
 | Tendy Wendies | Bag | — | Currency balance |
 | License | Bag | — | License unlock |
+| Tarot: The Magician | Bag | — | Flush at 3 Card Poker (`tarot.rs`) |
+| Tarot: The Fool | Bag | — | Straight at 3 Card Poker |
+| Tarot: Wheel of Fortune | Bag | — | Natural Blackjack |
+| Tarot: The Emperor | Bag | — | Winning a Blackjack double down |
+| Tarot: The Star | Bag | — | Sweeney's Jackpot (3 blondes) on Sydney's Sweeney Slot |
+| Tarot: The Tower | Bag | — | Buffalo Jackpot (3 Wild Buffalo) on a Buffalo Stampede slot |
 
 The **Ranch Shield** is deliberately *not* an inventory item: it's a status pickup that blocks the
 next hit.

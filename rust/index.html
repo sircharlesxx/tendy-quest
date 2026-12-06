@@ -273,6 +273,14 @@
         }
       },
       // Test link: ?discover=item_id,other_id discovers those items when the game starts.
+      // Any query-string value (test links such as ?tarot_scene=billary2).
+      urlParam(name) {
+        try {
+          return new URLSearchParams(window.location.search).get(name) || "";
+        } catch (_) {
+          return "";
+        }
+      },
       discoverFromUrl() {
         try {
           return new URLSearchParams(window.location.search).get("discover") || "";
@@ -1261,6 +1269,18 @@
               [48,2,72],[50,1,75],[51,2,77],[53,1,81],[54,2,82],[56,1,81],[57,2,77],[59,1,74],
               [60,8,82,0.93],
             ]},
+            // Billary's victory sax solo (tarot.rs): original Eurovision-dance style hook, A minor,
+            // driving 16ths. Played with a darker sax tone (see `isSax` below).
+            jazz_solo_sax: { step: 0.115, notes: [
+              [0,1,64],[1,1,67],[2,1,69],[3,1,71],[4,2,74],[6,1,71],[7,1,69],
+              [8,2,69,0.95],[10,1,64],[12,1,69],[13,1,71],[14,2,72],
+              [16,1,76],[17,1,74],[18,1,72],[19,1,71],[20,2,69],[22,1,67],[23,1,69],
+              [24,3,71,0.95],[28,1,69],[29,1,67],[30,2,64],
+              [32,1,64],[33,1,67],[34,1,69],[35,1,71],[36,2,74],[38,1,71],[39,1,69],
+              [40,2,69,0.95],[42,1,64],[44,1,69],[45,1,71],[46,2,72],
+              [48,1,76],[49,1,74],[50,1,72],[51,1,71],[52,2,69],[54,1,67],[55,1,69],
+              [56,1,71],[57,1,72],[58,6,76,0.93],
+            ]},
             // 30 TW: Georgia on My Mind (Hoagy Carmichael, 1930), concert F, ballad
             jazz_solo_georgia: { step: 0.24, notes: [
               [0,1,69],[1,7,72,0.96],
@@ -1305,10 +1325,12 @@
                 sl || 1.0,
               ])
             : bebop;
+          // Sax: darker, breathier band than the muted trumpet
+          const isSax = name === "jazz_solo_sax";
           const brassBus = ac.createBiquadFilter();
           brassBus.type = "bandpass";
-          brassBus.frequency.setValueAtTime(1450, now);
-          brassBus.Q.setValueAtTime(1.6, now);
+          brassBus.frequency.setValueAtTime(isSax ? 900 : 1450, now);
+          brassBus.Q.setValueAtTime(isSax ? 1.05 : 1.6, now);
           const busGain = ac.createGain();
           busGain.gain.setValueAtTime(0.46, now);
           brassBus.connect(busGain);
@@ -2828,6 +2850,8 @@
           stripper: { pitch: 1.28, rate: 1.03, volume: 1.0, g: "f" },
           // Voice profile for the cloaked sage in the Pub 217 portal cutscene: deep and slow.
           sage: { pitch: 0.45, rate: 0.80, volume: 1.0, g: "m" },
+          // Billary Clinton, the 3 Card Poker dealer: low, slow, folksy drawl.
+          billary: { pitch: 0.80, rate: 0.84, volume: 1.0, g: "m" },
         },
         // Mood variants keep their dramatic tuning but speak with the base character's voice.
         _VOICE_MOODS: {
@@ -2844,7 +2868,7 @@
           stan_god_chant: { pitch: 0.34, rate: 0.90, volume: 1.0 },
         },
         // Fixed order so the cast is deterministic for a given installed voice list.
-        _VOICE_ORDER: ["stan", "narrator", "mom", "lexie", "tj", "derek", "nate", "glenn", "mike", "chillary", "bartender", "wise_midget", "stripper", "sage"],
+        _VOICE_ORDER: ["stan", "narrator", "mom", "lexie", "tj", "derek", "nate", "glenn", "mike", "chillary", "bartender", "wise_midget", "stripper", "sage", "billary"],
         _voiceCast: null,
         _voiceCastKey: "",
         _voiceCastLocked: false,
@@ -4861,6 +4885,7 @@
         if (s.includes("lexie_victory=1")) return 14;
         // QA/dev direct-preview mode (mode 18); zero effect during standard play.
         if (s.includes("chillary=1")) return 18;
+        if (s.includes("casino_intro=1")) return 25;
         if (s.includes("casino=1")) return 19;
         if (s.includes("pub_portal=1")) return 20;
         if (s.includes("lexie_battle=1")) return 21;
