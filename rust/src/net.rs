@@ -2342,9 +2342,21 @@ fn update_net_overlay(
     mut node_q: Query<&mut Node>,
     mut players_text_q: Query<&mut Text, (With<NetPlayersText>, Without<NetEventText>)>,
     mut event_text_q: Query<(&mut Text, Entity), (With<NetEventText>, Without<NetPlayersText>)>,
+    mut tele_state: Local<(f32, u32, u8, u8, bool)>,
 ) {
     let dt = time.delta_secs();
     let local_scene_id = net.local_scene_id;
+    let total = 1 + net.peers.max(net.remotes.len() as u32);
+    tele_state.0 += dt;
+    let emit_tele = tele_state.0 >= 0.16
+        || tele_state.1 != total
+        || tele_state.2 != net.local_char
+        || tele_state.3 != local_scene_id
+        || tele_state.4 != net.online_active;
+    if emit_tele {
+        *tele_state = (0.0, total, net.local_char, local_scene_id, net.online_active);
+    }
+
     let cam = cam_q.iter().find(|(c, _)| c.is_active);
     let radar = radar_q.get_single().ok().map(|p| p.get());
     let to_pct = |v: f32| -> f32 {
@@ -2374,11 +2386,23 @@ fn update_net_overlay(
         if let Ok(mut node) = node_q.get_mut(r.label) {
             match label_at {
                 Some(px) => {
-                    node.display = Display::Flex;
-                    node.left = Val::Px(px.x - 18.0);
-                    node.top = Val::Px(px.y - 12.0);
+                    if node.display != Display::Flex {
+                        node.display = Display::Flex;
+                    }
+                    let want_left = Val::Px(((px.x - 18.0) * 2.0).round() * 0.5);
+                    let want_top = Val::Px(((px.y - 12.0) * 2.0).round() * 0.5);
+                    if node.left != want_left {
+                        node.left = want_left;
+                    }
+                    if node.top != want_top {
+                        node.top = want_top;
+                    }
                 }
-                None => node.display = Display::None,
+                None => {
+                    if node.display != Display::None {
+                        node.display = Display::None;
+                    }
+                }
             }
         }
         if r.dot.is_none() {
@@ -2407,32 +2431,44 @@ fn update_net_overlay(
             }
         } else if let (Some(dot), Some(s)) = (r.dot, shown) {
             if let Ok(mut node) = node_q.get_mut(dot) {
-                node.display = if away { Display::None } else { Display::Flex };
-                node.left = Val::Percent(to_pct(s.pos.x));
-                node.top = Val::Percent(to_pct(s.pos.z));
+                let want_disp = if away { Display::None } else { Display::Flex };
+                if node.display != want_disp {
+                    node.display = want_disp;
+                }
+                if !away {
+                    let want_left = Val::Percent((to_pct(s.pos.x) * 10.0).round() * 0.1);
+                    let want_top = Val::Percent((to_pct(s.pos.z) * 10.0).round() * 0.1);
+                    if node.left != want_left {
+                        node.left = want_left;
+                    }
+                    if node.top != want_top {
+                        node.top = want_top;
+                    }
+                }
             }
         }
-        if let (Some(s), Ok((tf, vis))) = (shown, avatar_q.get(r.avatar)) {
-            if !tele.is_empty() {
-                tele.push(',');
+        if emit_tele {
+            if let (Some(s), Ok((tf, vis))) = (shown, avatar_q.get(r.avatar)) {
+                if !tele.is_empty() {
+                    tele.push(',');
+                }
+                tele.push_str(&format!(
+                    "{{\"slot\":{},\"char\":{},\"x\":{:.3},\"y\":{:.3},\"z\":{:.3},\"mode\":{},\"visible\":{},\"samples\":{},\"rt\":{:.1},\"newest\":{:.1}}}",
+                    r.slot,
+                    r.char_id,
+                    tf.translation.x,
+                    tf.translation.y,
+                    tf.translation.z,
+                    s.mode,
+                    *vis != Visibility::Hidden || s.mode == MODE_CAR,
+                    r.samples.len(),
+                    r.render_t,
+                    r.samples.back().map(|x| x.t).unwrap_or(0.0)
+                ));
             }
-            tele.push_str(&format!(
-                "{{\"slot\":{},\"char\":{},\"x\":{:.3},\"y\":{:.3},\"z\":{:.3},\"mode\":{},\"visible\":{},\"samples\":{},\"rt\":{:.1},\"newest\":{:.1}}}",
-                r.slot,
-                r.char_id,
-                tf.translation.x,
-                tf.translation.y,
-                tf.translation.z,
-                s.mode,
-                *vis != Visibility::Hidden || s.mode == MODE_CAR,
-                r.samples.len(),
-                r.render_t,
-                r.samples.back().map(|x| x.t).unwrap_or(0.0)
-            ));
         }
     }
 
-    let total = 1 + net.peers.max(net.remotes.len() as u32);
     let my_name = char_name(net.local_char, 1);
     let status_line = if net.local_scene_id == 1 {
         let sq = crate::audio::net_squad_info();
@@ -2472,11 +2508,13 @@ fn update_net_overlay(
         }
     }
 
-    let local = player_q.get_single().map(|t| t.translation).unwrap_or(Vec3::ZERO);
-    crate::audio::net_telemetry(&format!(
-        "{{\"players\":{},\"localChar\":{},\"online\":{},\"transportActive\":{},\"isAnchor\":{},\"shard\":{},\"avgRtt\":{},\"now\":{:.1},\"local\":[{:.3},{:.3},{:.3}],\"remote\":[{}]}}",
-        total, net.local_char, net.online_active, net.transport_active, net.is_anchor, net.shard, net.avg_rtt_ms, net.now_ms, local.x, local.y, local.z, tele
-    ));
+    if emit_tele {
+        let local = player_q.get_single().map(|t| t.translation).unwrap_or(Vec3::ZERO);
+        crate::audio::net_telemetry(&format!(
+            "{{\"players\":{},\"localChar\":{},\"online\":{},\"transportActive\":{},\"isAnchor\":{},\"shard\":{},\"avgRtt\":{},\"now\":{:.1},\"local\":[{:.3},{:.3},{:.3}],\"remote\":[{}]}}",
+            total, net.local_char, net.online_active, net.transport_active, net.is_anchor, net.shard, net.avg_rtt_ms, net.now_ms, local.x, local.y, local.z, tele
+        ));
+    }
 }
 
 /// Leaving Free Mode / CityPlay: notify peers we're away, stop distributed discovery, restore Stan's

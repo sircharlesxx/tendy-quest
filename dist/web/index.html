@@ -47,7 +47,7 @@
         void clearCachesAsync();
       }
 
-      const SAVE_KEYS = ["tendy_quest_save_v1", "tendy_quest_mom_defeated_v1", "tendy_wendies_v1", "tendy_craft_world_v1", "tendy_inventory_v1"];
+      const SAVE_KEYS = ["tendy_quest_save_v1", "tendy_quest_mom_defeated_v1", "tendy_wendies_v1", "tendy_craft_world_v1", "tendy_inventory_v1", "tendy_gfx_low_v1"];
       function snapshotSavesBeforeReload() {
         const snap = {};
         try {
@@ -325,6 +325,22 @@
         } catch (_) {
           return "";
         }
+      },
+      getGfxLow() {
+        try {
+          const sp = new URLSearchParams(window.location.search);
+          if (sp.get("gfx") === "low") return true;
+          if (sp.get("gfx") === "high") return false;
+          return localStorage.getItem("tendy_gfx_low_v1") === "1";
+        } catch (_) {
+          return false;
+        }
+      },
+      setGfxLow(low) {
+        try {
+          if (low) localStorage.setItem("tendy_gfx_low_v1", "1");
+          else localStorage.removeItem("tendy_gfx_low_v1");
+        } catch (_) {}
       },
       clearAllProgress() {
         try {
@@ -4101,7 +4117,7 @@
       font-size: 0.83rem;
     }
   </style>
-<link rel="modulepreload" href="./tendy-quest-75229bd11303ed36.js" crossorigin="anonymous" integrity="sha384-03N8T4h8IPzLdT9IpjY5x/mLFi6F/hAl1uLJZ/hHxRmSJ7eY0r5Ejln3QBe9mHiH"><link rel="modulepreload" href="./snippets/tendy-quest-c026b4135f450439/inline0.js" crossorigin="anonymous" integrity="sha384-CogAU8z8AW1DByI1NNte7ZVW3l/E/hji6RPeeUGBI5oZVqpOj4ZjWta7UlqqlVHC"><link rel="preload" href="./tendy-quest-27ba9ead1601ec1b_bg.wasm" crossorigin="anonymous" integrity="sha384-ziCIzh2FXU8ELM79sMbHB4TnCakd3vF7ZS47+it6UN1PdHJjITHgapCmN5b92kMx" as="fetch" type="application/wasm"></head>
+<link rel="modulepreload" href="./tendy-quest-6585996c33f4a197.js" crossorigin="anonymous" integrity="sha384-XT7QnKa3+nysJHlP00uKCVc9duWPVs/eCJvWGMssxqzN0InO2HJJi4FNT06bVr1T"><link rel="modulepreload" href="./snippets/tendy-quest-c026b4135f450439/inline0.js" crossorigin="anonymous" integrity="sha384-CogAU8z8AW1DByI1NNte7ZVW3l/E/hji6RPeeUGBI5oZVqpOj4ZjWta7UlqqlVHC"><link rel="preload" href="./tendy-quest-6585996c33f4a197_bg.wasm" crossorigin="anonymous" integrity="sha384-kds8f3x6tnGwvVo609joLNLFBCyNYvmtbmw4pMgyu+29ojC1MzYbaMWpU2Bx5y4+" as="fetch" type="application/wasm"></head>
 <body>
   <div id="loading">
     <h1>TENDY QUEST</h1>
@@ -5215,14 +5231,13 @@
     });
     observer.observe(document.body, { childList: true, subtree: true, attributes: true });
   </script>
-  <!-- ===== BEGIN distributed free-roam multiplayer (window.tendyNet) =====
-       Zero self-hosted relay server: in Free Mode (when Online is enabled, default On), opens
-       parallel announces on public WebTorrent WebSocket trackers to exchange WebRTC offers and
-       drops into direct 4-player browser-to-browser DataChannels (Stan, Nate, Glenn, TJ) with
-       RTT latency probing and automatic 1-hop NAT bridging. Completely inert (no sockets, no
-       WebRTC, hidden HUD pill) outside Free Mode or when toggled to Solo.
-       Also keeps ?mp=tabs (same-browser BroadcastChannel), ?mp=rtc (manual copy/paste WebRTC),
-       and ?mp=off / ?mp=0 (force Solo). Rust side: rust/src/net.rs. Design: docs/MULTIPLAYER.md. -->
+  <!-- ===== BEGIN distributed co-op multiplayer (window.tendyNet) =====
+       Zero self-hosted relay server: connects up to 5 players (Stan, Nate, Glenn, TJ, Derek) across
+       direct WebRTC DataChannels + native P2P voice chat via 3 public WebTorrent WSS trackers and an
+       EMQX MQTT-over-WSS fallback, with RTT latency probing, automatic 1-hop NAT bridging, and
+       chunked TQCS1 Craft World save syncing. Disable anytime via Solo or ?mp=off / ?mp=0;
+       also supports ?mp=tabs (BroadcastChannel) and ?mp=rtc (manual offer/reply codes).
+       Rust side: rust/src/net.rs. Design: docs/MULTIPLAYER.md. -->
   <script>
     window.tendyNet = (() => {
       "use strict";
@@ -8455,9 +8470,8 @@
   </script>
 
 <script type="module">
-import init, * as bindings from './tendy-quest-75229bd11303ed36.js';
-
-const wasm = await init({ module_or_path: './tendy-quest-27ba9ead1601ec1b_bg.wasm' });
+import init, * as bindings from './tendy-quest-6585996c33f4a197.js';
+const wasm = await init({ module_or_path: './tendy-quest-6585996c33f4a197_bg.wasm' });
 
 
 window.wasmBindings = bindings;

@@ -2876,6 +2876,15 @@ fn swing_trail_window(heavy: bool) -> (f32, f32) {
     if heavy { (0.16, 0.72) } else { (0.08, 0.62) }
 }
 
+#[doc(hidden)]
+pub struct SaberFxCache {
+    spark_mesh: Handle<Mesh>,
+    flash_mesh: Handle<Mesh>,
+    hit_spark_mat: Handle<StandardMaterial>,
+    block_mat: Handle<StandardMaterial>,
+    perfect_block_mat: Handle<StandardMaterial>,
+}
+
 /// Spawns and ages saber effects. Runs in every state so effects alive at a scene change still
 /// fade out and despawn.
 pub fn update_saber_fx(
@@ -2890,6 +2899,7 @@ pub fn update_saber_fx(
     crew_vis_q: Query<(), With<crate::net::LocalCrewVisual>>,
     mut fx_q: Query<(Entity, &mut SaberFx, &mut Transform, &MeshMaterial3d<StandardMaterial>)>,
     mut prev_blade: Local<Option<(Vec3, Vec3)>>,
+    mut fx_cache: Local<Option<SaberFxCache>>,
 ) {
     use bevy::pbr::NotShadowCaster;
     use bevy::render::mesh::{Indices, PrimitiveTopology};
@@ -2986,16 +2996,30 @@ pub fn update_saber_fx(
     }
     *prev_blade = Some((base, tip));
 
+    let cache = fx_cache.get_or_insert_with(|| SaberFxCache {
+        spark_mesh: meshes.add(Sphere::new(1.0).mesh().ico(1).unwrap()),
+        flash_mesh: meshes.add(Sphere::new(1.0)),
+        hit_spark_mat: materials.add(StandardMaterial {
+            base_color: Color::linear_rgb(2.4, 1.3, 3.0),
+            unlit: true,
+            ..default()
+        }),
+        block_mat: materials.add(StandardMaterial {
+            base_color: Color::linear_rgb(2.6, 1.9, 0.9),
+            unlit: true,
+            ..default()
+        }),
+        perfect_block_mat: materials.add(StandardMaterial {
+            base_color: Color::linear_rgb(1.6, 2.2, 3.0),
+            unlit: true,
+            ..default()
+        }),
+    });
+
     // Saber hit spark at the contact point on the target: a hot burst plus a quick flash.
     if let Some(contact) = player.hit_spark.take() {
         let heavy = stats.heavy_attack;
         let t = time.elapsed_secs();
-        let spark_mesh = meshes.add(Sphere::new(1.0).mesh().ico(1).unwrap());
-        let spark_mat = materials.add(StandardMaterial {
-            base_color: Color::linear_rgb(2.4, 1.3, 3.0),
-            unlit: true,
-            ..default()
-        });
         let count = if heavy { 18 } else { 12 };
         for i in 0..count {
             let a = i as f32 * 2.399 + t * 5.0;
@@ -3005,8 +3029,8 @@ pub fn update_saber_fx(
             commands.spawn((
                 crate::state::LevelEntity,
                 SaberFx { age: 0.0, life: 0.30, vel: dir * speed, kind: SaberFxKind::Spark, size: 0.05 * world_scale },
-                Mesh3d(spark_mesh.clone()),
-                MeshMaterial3d(spark_mat.clone()),
+                Mesh3d(cache.spark_mesh.clone()),
+                MeshMaterial3d(cache.hit_spark_mat.clone()),
                 Transform::from_translation(contact).with_scale(Vec3::splat(0.05 * world_scale)),
                 NotShadowCaster,
             ));
@@ -3020,7 +3044,7 @@ pub fn update_saber_fx(
                 kind: SaberFxKind::Flash,
                 size: (if heavy { 0.6 } else { 0.42 }) * world_scale,
             },
-            Mesh3d(meshes.add(Sphere::new(1.0))),
+            Mesh3d(cache.flash_mesh.clone()),
             MeshMaterial3d(materials.add(StandardMaterial {
                 base_color: Color::linear_rgba(2.0, 1.2, 2.6, 0.7),
                 alpha_mode: AlphaMode::Add,
@@ -3038,16 +3062,11 @@ pub fn update_saber_fx(
         player.block_spark = 0;
         let contact = blade_gt.transform_point(Vec3::new(0.0, 1.05, 0.0));
         let t = time.elapsed_secs();
-        let spark_mesh = meshes.add(Sphere::new(1.0).mesh().ico(1).unwrap());
-        let spark_mat = materials.add(StandardMaterial {
-            base_color: if perfect {
-                Color::linear_rgb(1.6, 2.2, 3.0)
-            } else {
-                Color::linear_rgb(2.6, 1.9, 0.9)
-            },
-            unlit: true,
-            ..default()
-        });
+        let spark_mat = if perfect {
+            &cache.perfect_block_mat
+        } else {
+            &cache.block_mat
+        };
         let count = if perfect { 16 } else { 9 };
         for i in 0..count {
             let a = i as f32 * 2.399 + t * 7.0;
@@ -3063,7 +3082,7 @@ pub fn update_saber_fx(
                     kind: SaberFxKind::Spark,
                     size: 0.045 * world_scale,
                 },
-                Mesh3d(spark_mesh.clone()),
+                Mesh3d(cache.spark_mesh.clone()),
                 MeshMaterial3d(spark_mat.clone()),
                 Transform::from_translation(contact).with_scale(Vec3::splat(0.045 * world_scale)),
                 NotShadowCaster,
@@ -3073,7 +3092,7 @@ pub fn update_saber_fx(
             commands.spawn((
                 crate::state::LevelEntity,
                 SaberFx { age: 0.0, life: 0.22, vel: Vec3::ZERO, kind: SaberFxKind::Flash, size: 0.5 * world_scale },
-                Mesh3d(meshes.add(Sphere::new(1.0))),
+                Mesh3d(cache.flash_mesh.clone()),
                 MeshMaterial3d(materials.add(StandardMaterial {
                     base_color: Color::linear_rgba(1.3, 1.6, 2.4, 0.7),
                     alpha_mode: AlphaMode::Add,

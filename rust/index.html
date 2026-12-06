@@ -47,7 +47,7 @@
         void clearCachesAsync();
       }
 
-      const SAVE_KEYS = ["tendy_quest_save_v1", "tendy_quest_mom_defeated_v1", "tendy_wendies_v1", "tendy_craft_world_v1", "tendy_inventory_v1"];
+      const SAVE_KEYS = ["tendy_quest_save_v1", "tendy_quest_mom_defeated_v1", "tendy_wendies_v1", "tendy_craft_world_v1", "tendy_inventory_v1", "tendy_gfx_low_v1"];
       function snapshotSavesBeforeReload() {
         const snap = {};
         try {
@@ -325,6 +325,22 @@
         } catch (_) {
           return "";
         }
+      },
+      getGfxLow() {
+        try {
+          const sp = new URLSearchParams(window.location.search);
+          if (sp.get("gfx") === "low") return true;
+          if (sp.get("gfx") === "high") return false;
+          return localStorage.getItem("tendy_gfx_low_v1") === "1";
+        } catch (_) {
+          return false;
+        }
+      },
+      setGfxLow(low) {
+        try {
+          if (low) localStorage.setItem("tendy_gfx_low_v1", "1");
+          else localStorage.removeItem("tendy_gfx_low_v1");
+        } catch (_) {}
       },
       clearAllProgress() {
         try {

@@ -28,7 +28,7 @@ use crate::state::{GameState, LevelEntity, PlayerStats};
 use crate::tj::spawn_tj_character;
 use crate::transition::{sim_running, SceneTransition};
 use crate::ui::gameplay_running;
-use crate::weapons::spawn_explosion_vfx;
+use crate::weapons::{spawn_explosion_vfx, DestructionAssets};
 
 pub struct CityEventsPlugin;
 
@@ -1001,6 +1001,7 @@ fn update_lead_bomb(
     mut bomb: ResMut<LeadBombState>,
     mut next_state: SceneTransition,
     mut ragdoll: ResMut<Ragdoll>,
+    vfx: Option<Res<DestructionAssets>>,
     mut targets: LeadBombTargets,
 ) {
     let dt = time.delta_secs().min(0.05);
@@ -1120,7 +1121,15 @@ fn update_lead_bomb(
             commands.entity(e).despawn_recursive();
         }
         let center = bomb.pos;
-        spawn_explosion_vfx(&mut commands, &mut meshes, &mut materials, center, 44.0, 1.4);
+        spawn_explosion_vfx(
+            &mut commands,
+            &mut meshes,
+            &mut materials,
+            vfx.as_deref(),
+            center,
+            44.0,
+            1.4,
+        );
         play_sfx("explosion");
         play_sfx("crashout_boom");
         stats.shake_request = stats.shake_request.max(0.95);

@@ -596,6 +596,27 @@ fn status_tags(stats: &PlayerStats) -> Vec<String> {
     tags
 }
 
+#[doc(hidden)]
+pub struct HudUiCache {
+    hint_text: String,
+    hint_bump: u32,
+    hint_age: f32,
+    last_hint_alpha: f32,
+    last_tele: Option<(GameState, i32, u32, i32, i32, u32, bool)>,
+}
+
+impl Default for HudUiCache {
+    fn default() -> Self {
+        Self {
+            hint_text: String::new(),
+            hint_bump: 0,
+            hint_age: 0.0,
+            last_hint_alpha: -1.0,
+            last_tele: None,
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn update_hud(
     time: Res<Time>,
@@ -614,17 +635,17 @@ pub fn update_hud(
         (&mut BackgroundColor, &mut BorderColor),
         (With<HintToastBox>, Without<TendyBarFill>, Without<HeartPip>),
     >,
-    mut hint_track: Local<(String, u32, f32)>,
+    mut cache: Local<HudUiCache>,
 ) {
     // Transient hint: shown for HINT_SECS after `hint_text` (or `hint_bump`) changes.
-    if hint_track.0 != stats.hint_text || hint_track.1 != stats.hint_bump {
-        hint_track.0 = stats.hint_text.clone();
-        hint_track.1 = stats.hint_bump;
-        hint_track.2 = 0.0;
+    if cache.hint_text != stats.hint_text || cache.hint_bump != stats.hint_bump {
+        cache.hint_text = stats.hint_text.clone();
+        cache.hint_bump = stats.hint_bump;
+        cache.hint_age = 0.0;
     } else {
-        hint_track.2 += time.delta_secs();
+        cache.hint_age += time.delta_secs();
     }
-    let hint_age = hint_track.2;
+    let hint_age = cache.hint_age;
     let hint_alpha = if stats.hint_text.is_empty() {
         0.0
     } else {
@@ -636,9 +657,19 @@ pub fn update_hud(
             *vis = want_toast;
         }
     }
-    if let Ok((mut bg, mut border)) = toast_box_q.get_single_mut() {
-        bg.0 = HUD_PANEL_BG.with_alpha(0.80 * hint_alpha);
-        border.0 = Color::srgba(1.0, 0.84, 0.32, 0.55 * hint_alpha);
+    let hint_alpha_changed = (hint_alpha - cache.last_hint_alpha).abs() > 1e-4;
+    if hint_alpha_changed {
+        cache.last_hint_alpha = hint_alpha;
+        if let Ok((mut bg, mut border)) = toast_box_q.get_single_mut() {
+            let want_bg = HUD_PANEL_BG.with_alpha(0.80 * hint_alpha);
+            let want_border = Color::srgba(1.0, 0.84, 0.32, 0.55 * hint_alpha);
+            if bg.0 != want_bg {
+                bg.0 = want_bg;
+            }
+            if border.0 != want_border {
+                border.0 = want_border;
+            }
+        }
     }
 
     let unlocked = !stats.in_city || stats.in_casino_level || stats.in_club_level || stats.in_craft_level || stats.city_tendies_unlocked();
@@ -708,14 +739,22 @@ pub fn update_hud(
         }
         match field {
             HudField::Hint => {
-                color.0 = color.0.with_alpha(hint_alpha);
+                if hint_alpha_changed {
+                    let want_col = color.0.with_alpha(hint_alpha);
+                    if color.0 != want_col {
+                        color.0 = want_col;
+                    }
+                }
             }
             HudField::Tendies => {
-                color.0 = if unlocked {
+                let want_col = if unlocked {
                     Color::srgb(1.0, 0.86, 0.32)
                 } else {
                     Color::srgb(0.70, 0.70, 0.74)
                 };
+                if color.0 != want_col {
+                    color.0 = want_col;
+                }
             }
             _ => {}
         }
@@ -739,11 +778,17 @@ pub fn update_hud(
         if node.display != want {
             node.display = want;
         }
-        bg.0 = if i < stats.hearts { HEART_FULL } else { HEART_EMPTY };
+        let want_bg = if i < stats.hearts { HEART_FULL } else { HEART_EMPTY };
+        if bg.0 != want_bg {
+            bg.0 = want_bg;
+        }
     }
 
     if let Ok(mut node) = dash_q.get_single_mut() {
-        node.width = Val::Percent(stats.dash_energy.clamp(0.0, 100.0));
+        let want_w = Val::Percent((stats.dash_energy.clamp(0.0, 100.0) * 4.0).round() * 0.25);
+        if node.width != want_w {
+            node.width = want_w;
+        }
     }
     if let Ok((mut node, mut bg)) = tendy_bar_q.get_single_mut() {
         // Free roam & Casino have no tendies; the bar reads as complete.
@@ -752,22 +797,40 @@ pub fn update_hud(
         } else {
             stats.tendies as f32 / stats.total_tendies.max(1) as f32
         };
-        node.width = Val::Percent((frac * 100.0).clamp(0.0, 100.0));
-        bg.0 = if unlocked {
+        let want_w = Val::Percent((frac * 100.0).clamp(0.0, 100.0));
+        if node.width != want_w {
+            node.width = want_w;
+        }
+        let want_bg = if unlocked {
             Color::srgb(1.0, 0.78, 0.18)
         } else {
             Color::srgb(0.55, 0.55, 0.60)
         };
+        if bg.0 != want_bg {
+            bg.0 = want_bg;
+        }
     }
-    crate::audio::update_telemetry(
-        &format!("{:?}", state.get()),
+    let tele_key = (
+        *state.get(),
         stats.hearts,
         stats.tendies,
-        stats.dash_energy,
-        stats.boss_hp,
+        stats.dash_energy.round() as i32,
+        (stats.boss_hp * 10.0).round() as i32,
         stats.tendy_credits,
         stats.in_city,
     );
+    if cache.last_tele.as_ref() != Some(&tele_key) {
+        cache.last_tele = Some(tele_key);
+        crate::audio::update_telemetry(
+            &format!("{:?}", state.get()),
+            stats.hearts,
+            stats.tendies,
+            stats.dash_energy,
+            stats.boss_hp,
+            stats.tendy_credits,
+            stats.in_city,
+        );
+    }
 }
 
 /// Start-of-game Tutorial card (the in-game pause menu lives in controls.rs).
@@ -971,17 +1034,31 @@ pub fn adapt_ui_to_viewport(
             Without<HintToast>,
         ),
     >,
+    added_q: Query<
+        (),
+        Or<(
+            Added<TutorialOverlay>,
+            Added<HudStatusPanel>,
+            Added<crate::city::LexieBossHudRoot>,
+            Added<crate::controls::ControlStrip>,
+        )>,
+    >,
+    mut last_wh: Local<(f32, f32)>,
 ) {
     let Ok(win) = window_q.get_single() else {
         return;
     };
     let w = win.width();
     let h = win.height();
+    if (w - last_wh.0).abs() < 0.5 && (h - last_wh.1).abs() < 0.5 && added_q.is_empty() {
+        return;
+    }
+    *last_wh = (w, h);
     let is_short = h < 500.0;
     let is_narrow = w < 520.0;
 
     if let Ok(mut root) = root_q.get_single_mut() {
-        root.padding = if is_short {
+        let want_pad = if is_short {
             UiRect {
                 top: Val::Px(38.0),
                 bottom: Val::Px(8.0),
@@ -996,34 +1073,61 @@ pub fn adapt_ui_to_viewport(
                 right: Val::Px(12.0),
             }
         };
+        if root.padding != want_pad {
+            root.padding = want_pad;
+        }
     }
     if let Ok(mut card) = card_q.get_single_mut() {
-        card.max_width = Val::Px(660.0);
-        card.width = Val::Percent(94.0);
-        card.padding = if is_short || is_narrow {
+        let want_mw = Val::Px(660.0);
+        let want_w = Val::Percent(94.0);
+        let want_pad = if is_short || is_narrow {
             UiRect::axes(Val::Px(12.0), Val::Px(8.0))
         } else {
             UiRect::axes(Val::Px(18.0), Val::Px(12.0))
         };
-        card.row_gap = Val::Px(if is_short {
+        let want_gap = Val::Px(if is_short {
             4.0
         } else if is_narrow {
             5.0
         } else {
             6.0
         });
+        if card.max_width != want_mw {
+            card.max_width = want_mw;
+        }
+        if card.width != want_w {
+            card.width = want_w;
+        }
+        if card.padding != want_pad {
+            card.padding = want_pad;
+        }
+        if card.row_gap != want_gap {
+            card.row_gap = want_gap;
+        }
     }
     if let Ok(mut tf) = title_q.get_single_mut() {
-        tf.font_size = if is_short { 19.0 } else if is_narrow { 21.0 } else { 25.0 };
+        let want = if is_short { 19.0 } else if is_narrow { 21.0 } else { 25.0 };
+        if tf.font_size != want {
+            tf.font_size = want;
+        }
     }
     if let Ok(mut tf) = body_q.get_single_mut() {
-        tf.font_size = if is_short { 11.5 } else if is_narrow { 12.0 } else { 13.0 };
+        let want = if is_short { 11.5 } else if is_narrow { 12.0 } else { 13.0 };
+        if tf.font_size != want {
+            tf.font_size = want;
+        }
     }
     if let Ok(mut tf) = ctrl_q.get_single_mut() {
-        tf.font_size = if is_short { 11.5 } else if is_narrow { 12.5 } else { 14.0 };
+        let want = if is_short { 11.5 } else if is_narrow { 12.5 } else { 14.0 };
+        if tf.font_size != want {
+            tf.font_size = want;
+        }
     }
     for mut tf in &mut btn_q {
-        tf.font_size = if is_short { 13.5 } else if is_narrow { 14.0 } else { 16.0 };
+        let want = if is_short { 13.5 } else if is_narrow { 14.0 } else { 16.0 };
+        if tf.font_size != want {
+            tf.font_size = want;
+        }
     }
     // HUD text: one size per field, a touch smaller on narrow / short viewports.
     let k = if is_short || is_narrow { 0.88 } else { 1.0 };
@@ -1069,12 +1173,16 @@ pub fn adapt_ui_to_viewport(
         }
     }
     for mut node in &mut lexie_hud_q {
-        if w < 720.0 {
-            node.top = Val::Auto;
-            node.bottom = Val::Px(122.0);
+        let (want_top, want_bottom) = if w < 720.0 {
+            (Val::Auto, Val::Px(122.0))
         } else {
-            node.top = Val::Px(8.0);
-            node.bottom = Val::Auto;
+            (Val::Px(8.0), Val::Auto)
+        };
+        if node.top != want_top {
+            node.top = want_top;
+        }
+        if node.bottom != want_bottom {
+            node.bottom = want_bottom;
         }
     }
 }

@@ -1,3 +1,4 @@
+use bevy::pbr::NotShadowCaster;
 use bevy::prelude::*;
 use crate::audio::{
     is_voice_speaking, play_cutscene_music, play_sfx, play_viking_chant_music,
@@ -1276,55 +1277,41 @@ pub fn spawn_nyc_world_if_needed(
         PlatformBox {
             half_extents: Vec3::new(CITY_HALF_EXTENT, 0.5, CITY_HALF_EXTENT),
         },
+        NotShadowCaster,
     ));
 
-    let stripe_meshes = [
-        tiled_unit(meshes, Vec3::new(0.22, 0.02, CITY_HALF_EXTENT * 1.96), 1.5),
-        tiled_unit(meshes, Vec3::new(CITY_HALF_EXTENT * 1.96, 0.02, 0.22), 1.5),
-        tiled_unit(meshes, Vec3::new(0.18, 0.02, 4.2), 1.5),
-        tiled_unit(meshes, Vec3::new(4.2, 0.02, 0.18), 1.5),
-    ];
-    // Yellow Avenue double centerlines + White cross-street dashes
+    // Merge all ~380 static yellow centerlines + white lane dashes into 2 static mesh entities.
+    let mut yellow_buf = crate::gfx::TiledMeshBuf::default();
+    let mut white_buf = crate::gfx::TiledMeshBuf::default();
+    let stripe_tile = Vec2::splat(1.5);
     for &r in &ROAD_COORDS {
         for off in [-0.28_f32, 0.28_f32] {
-            commands.spawn((
-                LevelEntity,
-                CityWorldMarker,
-                Mesh3d(stripe_meshes[0].clone()),
-                MeshMaterial3d(yellow_stripe.clone()),
-                Transform::from_xyz(r + off, 0.015, 0.0)
-                    .with_scale(Vec3::new(0.22, 0.02, CITY_HALF_EXTENT * 1.96)),
-            ));
-            commands.spawn((
-                LevelEntity,
-                CityWorldMarker,
-                Mesh3d(stripe_meshes[1].clone()),
-                MeshMaterial3d(yellow_stripe.clone()),
-                Transform::from_xyz(0.0, 0.015, r + off)
-                    .with_scale(Vec3::new(CITY_HALF_EXTENT * 1.96, 0.02, 0.22)),
-            ));
+            let ns_size = Vec3::new(0.22, 0.02, CITY_HALF_EXTENT * 1.96);
+            yellow_buf.push_box(Vec3::new(r + off, 0.015, 0.0), ns_size, ns_size, stripe_tile, 0.0, None);
+            let ew_size = Vec3::new(CITY_HALF_EXTENT * 1.96, 0.02, 0.22);
+            yellow_buf.push_box(Vec3::new(0.0, 0.015, r + off), ew_size, ew_size, stripe_tile, 0.0, None);
         }
-        // Dashed lane dividers along avenues & streets
         for d in (-120..=120).step_by(14) {
             for side in [-5.0_f32, 5.0_f32] {
-                commands.spawn((
-                    LevelEntity,
-                    CityWorldMarker,
-                    Mesh3d(stripe_meshes[2].clone()),
-                    MeshMaterial3d(white_stripe.clone()),
-                    Transform::from_xyz(r + side, 0.016, d as f32)
-                        .with_scale(Vec3::new(0.18, 0.02, 4.2)),
-                ));
-                commands.spawn((
-                    LevelEntity,
-                    CityWorldMarker,
-                    Mesh3d(stripe_meshes[3].clone()),
-                    MeshMaterial3d(white_stripe.clone()),
-                    Transform::from_xyz(d as f32, 0.016, r + side)
-                        .with_scale(Vec3::new(4.2, 0.02, 0.18)),
-                ));
+                let ns_size = Vec3::new(0.18, 0.02, 4.2);
+                white_buf.push_box(Vec3::new(r + side, 0.016, d as f32), ns_size, ns_size, stripe_tile, 0.0, None);
+                let ew_size = Vec3::new(4.2, 0.02, 0.18);
+                white_buf.push_box(Vec3::new(d as f32, 0.016, r + side), ew_size, ew_size, stripe_tile, 0.0, None);
             }
         }
+    }
+    for (mesh, mat) in [
+        (meshes.add(yellow_buf.into_mesh()), yellow_stripe),
+        (meshes.add(white_buf.into_mesh()), white_stripe.clone()),
+    ] {
+        commands.spawn((
+            LevelEntity,
+            CityWorldMarker,
+            Mesh3d(mesh),
+            MeshMaterial3d(mat),
+            Transform::IDENTITY,
+            NotShadowCaster,
+        ));
     }
 
     // Architectural palette for Historic Downtown Cedar Rapids (Red Brick, Brownstone, Limestone, Glass)
@@ -1867,6 +1854,7 @@ pub fn spawn_nyc_world_if_needed(
                 Transform::from_translation(BEER_TOWER_PUB_POS + Vec3::Y * 0.06 - PUB217_LAYOUT_ORIGIN)
                     .with_scale(Vec3::new(1.0, 0.15, 1.0)),
                 Visibility::Hidden,
+                NotShadowCaster,
             ));
         });
 
@@ -1944,6 +1932,7 @@ pub fn spawn_nyc_world_if_needed(
             Mesh3d(unit_box.clone()),
             MeshMaterial3d(broken_interior_mat.clone()),
             Transform::from_translation(wpos).with_scale(scale),
+            NotShadowCaster,
         ));
         commands.spawn((
             LevelEntity,
@@ -1958,6 +1947,7 @@ pub fn spawn_nyc_world_if_needed(
             MeshMaterial3d(pub_glass_mat.clone()),
             Transform::from_translation(wpos + normal * 0.07).with_scale(scale),
             Visibility::Inherited,
+            NotShadowCaster,
         ));
     }
 
@@ -2104,6 +2094,7 @@ pub fn spawn_nyc_world_if_needed(
                             crate::gfx::CityWindowBand,
                             Transform::from_xyz(0.0, ly, 0.0)
                                 .with_scale(Vec3::new(footprint + 0.22, 1.35, footprint * 0.84)),
+                            NotShadowCaster,
                         ));
                         b.spawn((
                             Mesh3d(unit_box.clone()),
@@ -2111,6 +2102,7 @@ pub fn spawn_nyc_world_if_needed(
                             crate::gfx::CityWindowBand,
                             Transform::from_xyz(0.0, ly, 0.0)
                                 .with_scale(Vec3::new(footprint * 0.84, 1.35, footprint + 0.22)),
+                            NotShadowCaster,
                         ));
                     }
                     // Times Square Neon Billboard facing 5th Avenue on central towers
@@ -2120,6 +2112,7 @@ pub fn spawn_nyc_world_if_needed(
                             MeshMaterial3d(billboard_mats[b_idx % billboard_mats.len()].clone()),
                             Transform::from_xyz(0.0, -height * 0.5 + 11.0, footprint * 0.5 + 0.35)
                                 .with_scale(Vec3::new(10.5, 4.4, 0.4)),
+                            NotShadowCaster,
                         ));
                     }
                 });
@@ -2141,6 +2134,7 @@ pub fn spawn_nyc_world_if_needed(
                             Mesh3d(unit_box.clone()),
                             MeshMaterial3d(broken_interior_mat.clone()),
                             Transform::from_translation(back_pos).with_scale(pane_scale),
+                            NotShadowCaster,
                         ));
                         commands.spawn((
                             LevelEntity,
@@ -2155,6 +2149,7 @@ pub fn spawn_nyc_world_if_needed(
                             MeshMaterial3d(storefront_glass_mat.clone()),
                             Transform::from_translation(glass_pos).with_scale(pane_scale),
                             Visibility::Inherited,
+                            NotShadowCaster,
                         ));
                     }
                 }
@@ -2761,6 +2756,7 @@ fn spawn_50_city_tendies(
                     MeshMaterial3d(seal_mat.clone()),
                     Transform::default(),
                     Visibility::Inherited,
+                    NotShadowCaster,
                 ));
                 // Tall faint golden sky-beacon so players spot distant Cedar Rapids tendies!
                 t.spawn((
@@ -2769,6 +2765,7 @@ fn spawn_50_city_tendies(
                     MeshMaterial3d(beacon_mat.clone()),
                     Transform::from_xyz(0.0, 5.5, 0.0),
                     Visibility::Hidden,
+                    NotShadowCaster,
                 ));
             });
     }
@@ -5356,6 +5353,18 @@ fn lexie_damage(stats: &mut PlayerStats) {
     }
 }
 
+#[doc(hidden)]
+#[derive(Default)]
+pub struct LexieVfxCache {
+    debris_mesh: Handle<Mesh>,
+    debris_mat: Handle<StandardMaterial>,
+    clove_mesh: Handle<Mesh>,
+    clove_mat: Handle<StandardMaterial>,
+    fume_mesh: Handle<Mesh>,
+    fume_mat: Handle<StandardMaterial>,
+}
+
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_city_lexie(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -5397,6 +5406,7 @@ pub fn update_city_lexie(
     >,
     mut hp_fill_q: Query<&mut Node, With<LexieBossHpFill>>,
     mut label_q: Query<&mut Text, With<LexieBossHudText>>,
+    mut vfx_cache: Local<Option<LexieVfxCache>>,
 ) {
     let dt = time.delta_secs().min(0.05);
     let t = time.elapsed_secs();
@@ -5422,16 +5432,35 @@ pub fn update_city_lexie(
         return;
     }
 
+    let vfx = vfx_cache.get_or_insert_with(|| LexieVfxCache {
+        debris_mesh: meshes.add(Cuboid::new(1.5, 1.3, 1.4)),
+        debris_mat: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.62, 0.58, 0.54),
+            perceptual_roughness: 0.85,
+            ..default()
+        }),
+        clove_mesh: meshes.add(Sphere::new(1.35)),
+        clove_mat: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.95, 0.94, 0.68),
+            emissive: LinearRgba::rgb(0.45, 0.65, 0.10),
+            perceptual_roughness: 0.3,
+            ..default()
+        }),
+        fume_mesh: meshes.add(Sphere::new(1.0)),
+        fume_mat: materials.add(StandardMaterial {
+            base_color: Color::srgba(0.68, 0.88, 0.16, 0.26),
+            emissive: LinearRgba::rgb(0.42, 0.64, 0.06),
+            alpha_mode: AlphaMode::Blend,
+            unlit: true,
+            ..default()
+        }),
+    });
+
     if let Ok((lexie_ent, mut lx_tf, mut lexie, lx_children)) = lexie_q.get_single_mut() {
         // Tower demolition chunks falling off Alliant Tower while Lexie rampages
         lexie.debris_timer -= dt;
         if lexie.debris_timer <= 0.0 && lexie.on_tower {
             lexie.debris_timer = 0.55;
-            let chunk_mat = materials.add(StandardMaterial {
-                base_color: Color::srgb(0.62, 0.58, 0.54),
-                perceptual_roughness: 0.85,
-                ..default()
-            });
             commands.spawn((
                 LevelEntity,
                 CityWorldMarker,
@@ -5444,13 +5473,14 @@ pub fn update_city_lexie(
                     spin: Vec3::new(3.2, 2.4, 4.1),
                     age: 0.0,
                 },
-                Mesh3d(meshes.add(Cuboid::new(1.5, 1.3, 1.4))),
-                MeshMaterial3d(chunk_mat),
+                Mesh3d(vfx.debris_mesh.clone()),
+                MeshMaterial3d(vfx.debris_mat.clone()),
                 Transform::from_xyz(
                     (t * 3.7).sin() * 5.0,
                     44.0 + (t * 2.1).cos() * 4.0,
                     CITADEL_POS.z + 5.5,
                 ),
+                NotShadowCaster,
             ));
         }
 
@@ -5517,13 +5547,6 @@ pub fn update_city_lexie(
             let hand_world = lx_tf.translation + Vec3::new(0.0, 20.0, 4.0);
             let target_pos = p_tf.translation + Vec3::Y * (0.5 * stats.player_scale);
             let count = if lexie.on_tower { 2 } else { 3 };
-            let clove_mesh = meshes.add(Sphere::new(1.35));
-            let clove_mat = materials.add(StandardMaterial {
-                base_color: Color::srgb(0.95, 0.94, 0.68),
-                emissive: LinearRgba::rgb(0.45, 0.65, 0.10),
-                perceptual_roughness: 0.3,
-                ..default()
-            });
             for k in 0..count {
                 let spread = (k as f32 - (count as f32 - 1.0) * 0.5) * 9.0;
                 let aimed = target_pos + Vec3::new(spread, 0.0, spread * 0.35);
@@ -5541,8 +5564,8 @@ pub fn update_city_lexie(
                         age: 0.0,
                         deflected: false,
                     },
-                    Mesh3d(clove_mesh.clone()),
-                    MeshMaterial3d(clove_mat.clone()),
+                    Mesh3d(vfx.clove_mesh.clone()),
+                    MeshMaterial3d(vfx.clove_mat.clone()),
                     Transform::from_translation(hand_world).with_scale(Vec3::new(0.85, 1.35, 0.85)),
                 ));
             }
@@ -5708,13 +5731,6 @@ pub fn update_city_lexie(
         if g_tf.translation.y <= 0.6 || hit_stan || proj.age > 5.5 {
             let impact_pos = Vec3::new(g_tf.translation.x, 0.35, g_tf.translation.z);
             commands.entity(g_ent).despawn_recursive();
-            let fume_mat = materials.add(StandardMaterial {
-                base_color: Color::srgba(0.68, 0.88, 0.16, 0.26),
-                emissive: LinearRgba::rgb(0.42, 0.64, 0.06),
-                alpha_mode: AlphaMode::Blend,
-                unlit: true,
-                ..default()
-            });
             commands.spawn((
                 LevelEntity,
                 CityWorldMarker,
@@ -5724,9 +5740,10 @@ pub fn update_city_lexie(
                     radius: 5.8,
                     damage_tick: 0.65,
                 },
-                Mesh3d(meshes.add(Sphere::new(1.0))),
-                MeshMaterial3d(fume_mat),
+                Mesh3d(vfx.fume_mesh.clone()),
+                MeshMaterial3d(vfx.fume_mat.clone()),
                 Transform::from_translation(impact_pos).with_scale(Vec3::new(3.5, 2.2, 3.5)),
+                NotShadowCaster,
             ));
         }
     }
@@ -5995,6 +6012,7 @@ pub fn animate_city_intro_lexie(
     mut lexie_q: Query<(&mut LexieBoss, &Children)>,
     mut arm_q: Query<&mut Transform, (With<LexieThrowArm>, Without<CityTowerDebris>)>,
     mut debris_q: Query<(Entity, &mut Transform, &mut CityTowerDebris), Without<LexieThrowArm>>,
+    mut debris_cache: Local<Option<(Handle<Mesh>, Handle<StandardMaterial>)>>,
 ) {
     let dt = time.delta_secs().min(0.05);
     let t = time.elapsed_secs();
@@ -6009,10 +6027,15 @@ pub fn animate_city_intro_lexie(
         lexie.debris_timer -= dt;
         if lexie.debris_timer <= 0.0 {
             lexie.debris_timer = 0.42;
-            let chunk_mat = materials.add(StandardMaterial {
-                base_color: Color::srgb(0.64, 0.60, 0.56),
-                perceptual_roughness: 0.85,
-                ..default()
+            let (chunk_mesh, chunk_mat) = debris_cache.get_or_insert_with(|| {
+                (
+                    meshes.add(Cuboid::new(1.8, 1.5, 1.6)),
+                    materials.add(StandardMaterial {
+                        base_color: Color::srgb(0.64, 0.60, 0.56),
+                        perceptual_roughness: 0.85,
+                        ..default()
+                    }),
+                )
             });
             commands.spawn((
                 LevelEntity,
@@ -6026,13 +6049,14 @@ pub fn animate_city_intro_lexie(
                     spin: Vec3::new(3.2, 2.4, 4.1),
                     age: 0.0,
                 },
-                Mesh3d(meshes.add(Cuboid::new(1.8, 1.5, 1.6))),
-                MeshMaterial3d(chunk_mat),
+                Mesh3d(chunk_mesh.clone()),
+                MeshMaterial3d(chunk_mat.clone()),
                 Transform::from_xyz(
                     (t * 3.7).sin() * 5.0,
                     46.0 + (t * 2.1).cos() * 4.0,
                     CITADEL_POS.z + 5.5,
                 ),
+                NotShadowCaster,
             ));
         }
     }

@@ -345,6 +345,8 @@ const BTN_MULTIPLAYER: usize = 4;
 const BTN_CLEAR_CACHE: usize = 5;
 /// Volume slider row: drag or click along it, or Left / Right while it is selected.
 const BTN_VOLUME: usize = 6;
+/// Toggle between High (2048px shadows + Bloom) and Low / Fast (1024px shadows, no Bloom).
+const BTN_GRAPHICS: usize = 7;
 const VOLUME_STEP: f32 = 0.1;
 /// Real seconds the "press again to restart" (or "to clear save" / "to clear cache") confirmation stays armed.
 const RESTART_CONFIRM_SECS: f32 = 3.0;
@@ -353,7 +355,7 @@ const RESTART_CONFIRM_SECS: f32 = 3.0;
 const ESC_CLOSE_GRACE_SECS: f64 = 0.35;
 
 fn pause_buttons(_state: &GameState, _stats: &PlayerStats) -> Vec<usize> {
-    vec![BTN_RESUME, BTN_SOUND, BTN_VOLUME, BTN_RESTART, BTN_CLEAR_CACHE, BTN_CLEAR_SAVE]
+    vec![BTN_RESUME, BTN_SOUND, BTN_VOLUME, BTN_GRAPHICS, BTN_RESTART, BTN_CLEAR_CACHE, BTN_CLEAR_SAVE]
 }
 
 #[derive(Resource, Default)]
@@ -401,10 +403,11 @@ fn spawn_pause_menu(
 ) {
     let narrow = w < 520.0;
     let short = h < 560.0;
-    let k = if short || narrow { 0.88 } else { 1.0 };
+    let compact = h < 760.0;
+    let k = if short || narrow { 0.88 } else if compact { 0.94 } else { 1.0 };
     let row_w = if narrow {
         100.0
-    } else if short && w >= 760.0 {
+    } else if (short || compact) && w >= 760.0 {
         33.33
     } else {
         50.0
@@ -426,7 +429,12 @@ fn spawn_pause_menu(
                 height: Val::Percent(100.0),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
-                padding: UiRect::all(Val::Px(10.0)),
+                padding: UiRect {
+                    top: Val::Px(if short { 10.0 } else { 42.0 }),
+                    bottom: Val::Px(10.0),
+                    left: Val::Px(10.0),
+                    right: Val::Px(10.0),
+                },
                 ..default()
             },
             BackgroundColor(Color::srgba(0.02, 0.02, 0.05, 0.62)),
@@ -438,10 +446,19 @@ fn spawn_pause_menu(
                 Node {
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
-                    row_gap: Val::Px(if short { 5.0 } else { 10.0 }),
-                    padding: UiRect::axes(Val::Px(20.0), Val::Px(if short { 12.0 } else { 18.0 })),
+                    row_gap: Val::Px(if short { 4.0 } else if compact { 6.0 } else { 10.0 }),
+                    padding: UiRect::axes(
+                        Val::Px(20.0),
+                        Val::Px(if short { 10.0 } else if compact { 12.0 } else { 18.0 }),
+                    ),
                     width: Val::Percent(94.0),
-                    max_width: Val::Px(if short { 680.0 } else { 580.0 }),
+                    max_width: Val::Px(if (short || compact) && w >= 860.0 {
+                        820.0
+                    } else if short || compact {
+                        680.0
+                    } else {
+                        580.0
+                    }),
                     border: UiRect::all(Val::Px(1.0)),
                     ..default()
                 },
@@ -494,7 +511,7 @@ fn spawn_pause_menu(
                 card.spawn(Node {
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Stretch,
-                    row_gap: Val::Px(if short { 4.0 } else { 8.0 }),
+                    row_gap: Val::Px(if short { 4.0 } else if compact { 5.0 } else { 8.0 }),
                     width: Val::Percent(100.0),
                     max_width: Val::Px(300.0),
                     margin: UiRect::top(Val::Px(4.0)),
@@ -508,12 +525,12 @@ fn spawn_pause_menu(
                             Node {
                                 padding: UiRect::axes(
                                     Val::Px(16.0),
-                                    Val::Px(if short { 5.0 } else { 9.0 }),
+                                    Val::Px(if short { 5.0 } else if compact { 6.0 } else { 9.0 }),
                                 ),
                                 justify_content: JustifyContent::Center,
                                 align_items: AlignItems::Center,
                                 flex_direction: FlexDirection::Column,
-                                row_gap: Val::Px(if short { 3.0 } else { 6.0 }),
+                                row_gap: Val::Px(if short || compact { 3.0 } else { 6.0 }),
                                 border: UiRect::all(Val::Px(2.0)),
                                 ..default()
                             },
@@ -601,7 +618,11 @@ fn update_pause_menu(
     held_q: Query<(&Interaction, &PauseButton)>,
     track_q: Query<&bevy::ui::RelativeCursorPosition, With<PauseVolumeTrack>>,
     overlay_q: Query<Entity, With<HelpOverlay>>,
-    (mut next_state, inventory): (SceneTransition, Res<crate::inventory::InventoryState>),
+    (mut next_state, inventory, mut gfx_quality): (
+        SceneTransition,
+        Res<crate::inventory::InventoryState>,
+        ResMut<crate::gfx::GfxQuality>,
+    ),
 ) {
     let now = real.elapsed_secs_f64();
     if !help.open {
@@ -776,6 +797,10 @@ fn update_pause_menu(
         Some((BTN_SOUND, _)) => {
             stats.audio_muted = crate::audio::toggle_mute();
         }
+        Some((BTN_GRAPHICS, _)) => {
+            gfx_quality.low = !gfx_quality.low;
+            crate::audio::set_gfx_low(gfx_quality.low);
+        }
         Some((BTN_MULTIPLAYER, _)) => {
             // Why: lets any Free Mode player opt in/out of distributed P2P multiplayer without
             // leaving their session or touching browser console flags.
@@ -853,6 +878,7 @@ fn update_pause_menu(
 fn refresh_pause_menu(
     menu: Res<PauseMenu>,
     stats: Res<PlayerStats>,
+    gfx_quality: Res<crate::gfx::GfxQuality>,
     mut btn_q: Query<(&PauseButton, &mut BackgroundColor, &mut BorderColor)>,
     mut txt_q: Query<(&PauseButtonText, &mut Text)>,
     mut fill_q: Query<&mut Node, With<PauseVolumeFill>>,
@@ -901,6 +927,8 @@ fn refresh_pause_menu(
             BTN_RESUME => "RESUME",
             BTN_SOUND if stats.audio_muted => "SOUND: OFF",
             BTN_SOUND => "SOUND: ON",
+            BTN_GRAPHICS if gfx_quality.low => "GRAPHICS: LOW (FAST)",
+            BTN_GRAPHICS => "GRAPHICS: HIGH",
             BTN_MULTIPLAYER if online => "FREE ROAM: ONLINE (P2P)",
             BTN_MULTIPLAYER => "FREE ROAM: SOLO",
             BTN_CLEAR_CACHE if reloading_cache => "CLEARING CACHE...",

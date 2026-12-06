@@ -7275,8 +7275,12 @@ fn update_club_stations(
                     });
             } else {
                 for (_, mut bg, mut border) in &mut ui.btn_q {
-                    bg.0 = want_bg;
-                    border.0 = want_border;
+                    if bg.0 != want_bg {
+                        bg.0 = want_bg;
+                    }
+                    if border.0 != want_border {
+                        border.0 = want_border;
+                    }
                 }
                 if let Ok(mut t) = ui.text_q.get_single_mut() {
                     if t.0 != label {

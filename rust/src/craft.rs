@@ -2791,7 +2791,7 @@ fn spawn_voxel_entity(
     coord: (i32, i32, i32),
     kind: BlockKind,
 ) -> Entity {
-    commands
+    let id = commands
         .spawn((
             LevelEntity,
             CraftLevelEntity,
@@ -2803,7 +2803,11 @@ fn spawn_voxel_entity(
                 half_extents: Vec3::splat(0.5),
             },
         ))
-        .id()
+        .id();
+    if matches!(kind, BlockKind::Glass | BlockKind::Neon217) {
+        commands.entity(id).insert(bevy::pbr::NotShadowCaster);
+    }
+    id
 }
 
 fn spawn_pub217_rebuilt_interior(
@@ -2842,6 +2846,7 @@ fn spawn_pub217_rebuilt_interior(
         Mesh3d(unit_box.clone()),
         MeshMaterial3d(gold_neon),
         Transform::from_translation(pub_center + Vec3::new(3.7, 3.8, 0.5)).with_scale(Vec3::new(0.2, 0.75, 2.2)),
+        bevy::pbr::NotShadowCaster,
     ));
     // Interactive Beer Tower Table inside rebuilt Pub 217
     commands
@@ -3180,6 +3185,7 @@ fn enter_craft_play(
         MeshMaterial3d(mine_cursor_mat),
         Transform::from_translation(CRAFT_LEVEL_ORIGIN).with_scale(Vec3::splat(1.05)),
         Visibility::Hidden,
+        bevy::pbr::NotShadowCaster,
     ));
     commands.spawn((
         LevelEntity,
@@ -3189,6 +3195,7 @@ fn enter_craft_play(
         MeshMaterial3d(ghost_ok_mat),
         Transform::from_translation(CRAFT_LEVEL_ORIGIN).with_scale(Vec3::splat(1.04)),
         Visibility::Hidden,
+        bevy::pbr::NotShadowCaster,
     ));
 
     // Craft NPCs: Maria, Mike, Derek, TJ, Nate, Glenn
@@ -4013,12 +4020,18 @@ fn update_craft_voxels(
 
     if stats.craft_modal_open || is_derek_tutorial_open() || is_craft_sync_modal_open() {
         for (_, mut vis) in &mut rq.mine_cursor_q {
-            *vis = Visibility::Hidden;
+            if *vis != Visibility::Hidden {
+                *vis = Visibility::Hidden;
+            }
         }
         for (_, mut vis, _) in &mut rq.ghost_q {
-            *vis = Visibility::Hidden;
+            if *vis != Visibility::Hidden {
+                *vis = Visibility::Hidden;
+            }
         }
-        data.target_label.clear();
+        if !data.target_label.is_empty() {
+            data.target_label.clear();
+        }
         return;
     }
 
@@ -5558,27 +5571,41 @@ fn update_craft_hud(
     }
 
     if let Ok(mut vis) = q.cross_q.get_single_mut() {
-        *vis = if hide_play_hud {
+        let want = if hide_play_hud {
             Visibility::Hidden
         } else {
             Visibility::Inherited
         };
+        if *vis != want {
+            *vis = want;
+        }
     }
 
     if let Ok((mut node, mut vis, mut border)) = q.target_pill_q.get_single_mut() {
         if hide_play_hud || data.target_label.is_empty() {
-            node.display = Display::None;
-            *vis = Visibility::Hidden;
+            if node.display != Display::None {
+                node.display = Display::None;
+            }
+            if *vis != Visibility::Hidden {
+                *vis = Visibility::Hidden;
+            }
         } else {
-            node.display = Display::Flex;
-            *vis = Visibility::Inherited;
-            border.0 = if data.target_out_of_stock && data.target_can_place && !data.target_has_hit {
+            if node.display != Display::Flex {
+                node.display = Display::Flex;
+            }
+            if *vis != Visibility::Inherited {
+                *vis = Visibility::Inherited;
+            }
+            let want_border = if data.target_out_of_stock && data.target_can_place && !data.target_has_hit {
                 Color::srgb(1.0, 0.32, 0.28)
             } else if data.target_has_hit {
                 Color::srgb(1.0, 0.56, 0.24)
             } else {
                 Color::srgb(0.28, 0.90, 1.0)
             };
+            if border.0 != want_border {
+                border.0 = want_border;
+            }
             if let Ok(mut tt) = q.target_txt_q.get_single_mut() {
                 if tt.0 != data.target_label {
                     tt.0 = data.target_label.clone();
@@ -5589,24 +5616,36 @@ fn update_craft_hud(
 
     if let Ok((mut node, mut vis)) = q.feedback_pill_q.get_single_mut() {
         if !hide_play_hud && data.feedback_timer > 0.0 && !data.feedback_msg.is_empty() {
-            node.display = Display::Flex;
-            *vis = Visibility::Inherited;
+            if node.display != Display::Flex {
+                node.display = Display::Flex;
+            }
+            if *vis != Visibility::Inherited {
+                *vis = Visibility::Inherited;
+            }
             if let Ok(mut ft) = q.feedback_txt_q.get_single_mut() {
                 if ft.0 != data.feedback_msg {
                     ft.0 = data.feedback_msg.clone();
                 }
             }
         } else {
-            node.display = Display::None;
-            *vis = Visibility::Hidden;
+            if node.display != Display::None {
+                node.display = Display::None;
+            }
+            if *vis != Visibility::Hidden {
+                *vis = Visibility::Hidden;
+            }
         }
     }
 
     if let Ok((mut node, mut vis)) = q.pill_q.get_single_mut() {
         match prompt.target {
             Some(tgt) if !hide_play_hud => {
-                node.display = Display::Flex;
-                *vis = Visibility::Inherited;
+                if node.display != Display::Flex {
+                    node.display = Display::Flex;
+                }
+                if *vis != Visibility::Inherited {
+                    *vis = Visibility::Inherited;
+                }
                 let msg = match tgt {
                     CraftPromptTarget::Portal => "MYSTERIOUS PORTAL -> CEDAR RAPIDS [F/E]",
                     CraftPromptTarget::BeerTower => "POUR COLD BEER AT PUB 217 [F/E]",
@@ -5624,24 +5663,34 @@ fn update_craft_hud(
                 }
             }
             _ => {
-                node.display = Display::None;
-                *vis = Visibility::Hidden;
+                if node.display != Display::None {
+                    node.display = Display::None;
+                }
+                if *vis != Visibility::Hidden {
+                    *vis = Visibility::Hidden;
+                }
             }
         }
     }
 
     for (btn, mut border, mut bg) in &mut q.slot_q {
         let sel = btn.0 == data.selected_slot;
-        border.0 = if sel {
+        let want_border = if sel {
             Color::srgb(1.0, 0.90, 0.30)
         } else {
             Color::srgba(0.55, 0.65, 0.85, 0.4)
         };
-        bg.0 = if sel {
+        let want_bg = if sel {
             Color::srgb(0.45, 0.24, 0.08)
         } else {
             Color::srgba(0.10, 0.12, 0.22, 0.90)
         };
+        if border.0 != want_border {
+            border.0 = want_border;
+        }
+        if bg.0 != want_bg {
+            bg.0 = want_bg;
+        }
     }
 
     for (st, mut txt) in &mut q.slot_txt_q {

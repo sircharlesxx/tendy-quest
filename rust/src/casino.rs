@@ -4230,11 +4230,14 @@ fn refresh_casino_ui(
             CasinoActionBtn::Stipend => stats.tendy_wendies < 25,
             _ => false,
         };
-        border.0 = if active {
+        let want_border = if active {
             Color::srgb(0.35, 1.0, 0.58)
         } else {
             Color::srgba(1.0, 0.86, 0.34, 0.65)
         };
+        if border.0 != want_border {
+            border.0 = want_border;
+        }
     }
 
     // Update Blackjack card nodes
@@ -4253,15 +4256,24 @@ fn refresh_casino_ui(
         if let Some(c) = hand.get(slot.idx).copied() {
             for &ch in children.iter() {
                 if let Ok((mut txt, mut col)) = card_rank_q.get_mut(ch) {
-                    txt.0 = c.rank_str().to_string();
-                    col.0 = if c.suit == 1 || c.suit == 2 {
+                    let rank = c.rank_str();
+                    if txt.0 != rank {
+                        txt.0 = rank.to_string();
+                    }
+                    let want_col = if c.suit == 1 || c.suit == 2 {
                         Color::srgb(0.84, 0.08, 0.16)
                     } else {
                         Color::srgb(0.10, 0.10, 0.14)
                     };
+                    if col.0 != want_col {
+                        col.0 = want_col;
+                    }
                 }
                 if let Ok(mut img) = card_suit_q.get_mut(ch) {
-                    img.image = art.suit_icons[usize::from(c.suit.min(3))].clone();
+                    let want_img = &art.suit_icons[usize::from(c.suit.min(3))];
+                    if &img.image != want_img {
+                        img.image = want_img.clone();
+                    }
                 }
                 if let Ok(mut mask) = card_back_q.get_mut(ch) {
                     let want_mask = if hide_hole { Display::Flex } else { Display::None };
@@ -5505,8 +5517,12 @@ fn update_casino_summon_city_squad(
         )
     };
     for (inter, mut bg, mut border) in &mut btn_q {
-        bg.0 = want_bg;
-        border.0 = want_border;
+        if bg.0 != want_bg {
+            bg.0 = want_bg;
+        }
+        if border.0 != want_border {
+            border.0 = want_border;
+        }
         if !hidden && *inter == Interaction::Pressed {
             pressed = true;
         }

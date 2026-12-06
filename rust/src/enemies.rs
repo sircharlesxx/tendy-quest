@@ -1,3 +1,4 @@
+use bevy::pbr::NotShadowCaster;
 use bevy::prelude::*;
 use crate::player::Player;
 use crate::state::{GameState, LevelEntity, PlayerStats};
@@ -127,6 +128,7 @@ pub fn update_enemies(
     mut player_q: Query<(&mut Transform, &mut Player)>,
     mut enemy_q: Query<(&mut Transform, &mut Enemy), Without<Player>>,
     mut puddle_q: Query<(Entity, &Transform, &mut FiberPuddle), (Without<Player>, Without<Enemy>)>,
+    mut puddle_cache: Local<Option<(Handle<Mesh>, Handle<StandardMaterial>)>>,
 ) {
     let dt = time.delta_secs().min(0.05);
     let Ok((p_tf, mut player)) = player_q.get_single_mut() else {
@@ -244,20 +246,27 @@ pub fn update_enemies(
                 enemy.trail_timer += dt;
                 if enemy.trail_timer >= 1.4 {
                     enemy.trail_timer = 0.0;
+                    let (puddle_mesh, puddle_mat) = puddle_cache.get_or_insert_with(|| {
+                        (
+                            meshes.add(Cylinder::new(0.85, 0.06)),
+                            materials.add(StandardMaterial {
+                                base_color: Color::srgba(0.12, 0.45, 0.15, 0.85),
+                                alpha_mode: AlphaMode::Blend,
+                                ..default()
+                            }),
+                        )
+                    });
                     commands.spawn((
                         LevelEntity,
-                        Mesh3d(meshes.add(Cylinder::new(0.85, 0.06))),
-                        MeshMaterial3d(materials.add(StandardMaterial {
-                            base_color: Color::srgba(0.12, 0.45, 0.15, 0.85),
-                            alpha_mode: AlphaMode::Blend,
-                            ..default()
-                        })),
+                        Mesh3d(puddle_mesh.clone()),
+                        MeshMaterial3d(puddle_mat.clone()),
                         Transform::from_xyz(
                             e_tf.translation.x,
                             enemy.origin.y + 0.03,
                             e_tf.translation.z,
                         ),
                         FiberPuddle { lifetime: 4.5 },
+                        NotShadowCaster,
                     ));
                 }
             }

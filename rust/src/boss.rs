@@ -1,4 +1,5 @@
 use std::f32::consts::{PI, TAU};
+use bevy::pbr::NotShadowCaster;
 use bevy::prelude::*;
 use crate::enemies::{spawn_enemy_at, Enemy, EnemyKind};
 use crate::player::Player;
@@ -727,6 +728,9 @@ pub fn sync_ferris_cool_hat(
     let dt = time.delta_secs().min(0.05);
     // The River Star propeller hat is retired (the full Ferris ride now discovers the Viking
     // Pillow Helmet, an inventory item), so it is never shown and Stan keeps his Vikings hat.
+    if cool_hat_vis_q.is_empty() && old_hat_q.iter().all(|v| *v == Visibility::Inherited) {
+        return;
+    }
     let worn = false;
     let _ = &stats;
     for mut v in &mut cool_hat_vis_q {
@@ -3041,11 +3045,10 @@ pub fn exit_headphone_cutscene(
 }
 
 /// Emanating Crimson Rage Aura, rising anger sparks, shockwave rings & bright-red pulsing Stan materials.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_enraged_visuals(
     mut commands: Commands,
-    time: Res<Time>,
-    state: Res<State<GameState>>,
-    stats: Res<PlayerStats>,
+    (time, state, stats, mut was_active): (Res<Time>, Res<State<GameState>>, Res<PlayerStats>, Local<bool>),
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     player_q: Query<(Entity, &Children), With<Player>>,
@@ -3099,12 +3102,16 @@ pub fn update_enraged_visuals(
         ),
     >,
 ) {
+    let active = (stats.enraged && matches!(*state.get(), GameState::Playing | GameState::BossFight))
+        || (*state.get() == GameState::HeadphoneCutscene && stats.cutscene_beat >= 3);
+    if !active && !*was_active {
+        return;
+    }
+    *was_active = active;
+
     let Ok((player_ent, root_children)) = player_q.get_single() else {
         return;
     };
-
-    let active = (stats.enraged && matches!(*state.get(), GameState::Playing | GameState::BossFight))
-        || (*state.get() == GameState::HeadphoneCutscene && stats.cutscene_beat >= 3);
 
     if active && aura_root_q.is_empty() {
         let shell_mat = materials.add(StandardMaterial {
@@ -3158,6 +3165,7 @@ pub fn update_enraged_visuals(
                     Mesh3d(meshes.add(Sphere::new(0.58))),
                     MeshMaterial3d(shell_mat),
                     Transform::from_xyz(0.0, 0.95, 0.0).with_scale(Vec3::new(1.05, 1.35, 1.05)),
+                    NotShadowCaster,
                 ));
                 for phase in [0.0_f32, 0.5_f32] {
                     aura.spawn((
@@ -3165,6 +3173,7 @@ pub fn update_enraged_visuals(
                         Mesh3d(meshes.add(Torus::new(0.65, 0.78))),
                         MeshMaterial3d(ring_mat.clone()),
                         Transform::from_xyz(0.0, 0.25, 0.0).with_scale(Vec3::new(1.0, 0.35, 1.0)),
+                        NotShadowCaster,
                     ));
                 }
                 for i in 0..8 {
@@ -3180,6 +3189,7 @@ pub fn update_enraged_visuals(
                         Mesh3d(meshes.add(Cone::new(0.08, 0.32))),
                         MeshMaterial3d(spark_mat.clone()),
                         Transform::from_xyz(angle.cos() * 0.65, height, angle.sin() * 0.65),
+                        NotShadowCaster,
                     ));
                 }
             });
@@ -3219,6 +3229,7 @@ pub fn update_enraged_visuals(
                             MeshMaterial3d(vein_mat.clone()),
                             Transform::from_xyz(vx, vy, 0.0)
                                 .with_rotation(Quat::from_rotation_z(rot_z)),
+                            NotShadowCaster,
                         ));
                     }
                 });
@@ -3226,24 +3237,27 @@ pub fn update_enraged_visuals(
         }
     }
 
+    let want_vis = if active {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
     for mut vis in &mut aura_root_q {
-        *vis = if active {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        };
+        if *vis != want_vis {
+            *vis = want_vis;
+        }
     }
 
     let t = time.elapsed_secs();
     let flash = stats.rage_pulse_flash.clamp(0.0, 1.0);
     for (mut vis, mut v_tf) in &mut vein_q {
-        *vis = if active {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        };
-        let s = 1.0 + flash * 0.45 + (t * 16.0).sin().abs() * 0.18;
-        v_tf.scale = Vec3::splat(s);
+        if *vis != want_vis {
+            *vis = want_vis;
+        }
+        if active {
+            let s = 1.0 + flash * 0.45 + (t * 16.0).sin().abs() * 0.18;
+            v_tf.scale = Vec3::splat(s);
+        }
     }
 
     if active {
@@ -4893,14 +4907,19 @@ pub fn update_mom_guard_cues(
         if text.0 != txt {
             text.0 = txt.to_string();
         }
-        color.0 = c;
+        if color.0 != c {
+            color.0 = c;
+        }
     }
     if let Ok(mut fill) = fill_q.get_single_mut() {
-        fill.0 = if mom.guarding {
+        let want_fill = if mom.guarding {
             MOM_HP_FILL
         } else {
             Color::srgb(0.95 + 0.05 * open_flash, 0.16 + 0.6 * open_flash, 0.22 + 0.5 * open_flash)
         };
+        if fill.0 != want_fill {
+            fill.0 = want_fill;
+        }
     }
 }
 

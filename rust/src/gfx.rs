@@ -48,6 +48,19 @@ pub struct CityOccluderGroup;
 #[derive(Component)]
 struct GhostHold(f32);
 
+/// Cached world-space bounds for static `CityBuilding` roots (avoids walking descendants every frame).
+#[derive(Component, Clone, Copy)]
+struct CachedBuildingAabb {
+    min: Vec3,
+    max: Vec3,
+}
+
+/// Live graphics quality toggle (`GRAPHICS: HIGH / LOW (FAST)` in Pause Menu or `?gfx=low`).
+#[derive(Resource, Default)]
+pub struct GfxQuality {
+    pub low: bool,
+}
+
 /// Original material of a mesh currently drawn with the ghost material.
 #[derive(Component)]
 struct Ghosted(Handle<StandardMaterial>);
@@ -106,12 +119,16 @@ pub struct GfxPlugin;
 impl Plugin for GfxPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(DirectionalLightShadowMap { size: 2048 })
+            .insert_resource(GfxQuality {
+                low: low_quality_requested(),
+            })
             .init_resource::<DetailCache>()
             .add_systems(Startup, (setup_gfx, setup_city_textures))
-            .add_systems(PostStartup, apply_quality_setting)
+            .add_systems(PostStartup, apply_startup_quality)
             .add_systems(
                 Update,
                 (
+                    sync_live_quality,
                     generate_image_mipmaps,
                     tame_emissive_materials,
                     mark_flat_meshes_no_shadow,
@@ -127,6 +144,19 @@ impl Plugin for GfxPlugin {
                     ghost_city_occluders.after(TransformSystem::TransformPropagate),
                 ),
             );
+    }
+}
+
+fn default_bloom() -> Bloom {
+    Bloom {
+        intensity: 0.06,
+        low_frequency_boost: 0.4,
+        prefilter: BloomPrefilter {
+            threshold: 0.9,
+            threshold_softness: 0.35,
+        },
+        composite_mode: BloomCompositeMode::Additive,
+        ..Bloom::NATURAL
     }
 }
 
@@ -164,16 +194,7 @@ pub fn camera_components() -> impl Bundle {
                 ..default()
             },
         },
-        Bloom {
-            intensity: 0.06,
-            low_frequency_boost: 0.4,
-            prefilter: BloomPrefilter {
-                threshold: 0.9,
-                threshold_softness: 0.35,
-            },
-            composite_mode: BloomCompositeMode::Additive,
-            ..Bloom::NATURAL
-        },
+        default_bloom(),
         DistanceFog {
             color: Color::srgba(0.0, 0.0, 0.0, 0.0),
             falloff: FogFalloff::Linear {
@@ -185,36 +206,38 @@ pub fn camera_components() -> impl Bundle {
     )
 }
 
-/// `?gfx=low` in the page URL drops bloom and halves the shadow map for weak devices.
-#[cfg(target_arch = "wasm32")]
+/// Returns whether Low Graphics mode is active (`?gfx=low`, or saved Pause Menu preference).
 pub(crate) fn low_quality_requested() -> bool {
-    use wasm_bindgen::prelude::*;
-    #[wasm_bindgen(inline_js = "export function tq_gfx_query() { try { return String(window.location.search || ''); } catch (e) { return ''; } }")]
-    extern "C" {
-        fn tq_gfx_query() -> String;
-    }
-    tq_gfx_query()
-        .trim_start_matches('?')
-        .split('&')
-        .any(|kv| kv == "gfx=low")
+    crate::audio::get_gfx_low()
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn low_quality_requested() -> bool {
-    false
-}
-
-fn apply_quality_setting(
+fn apply_startup_quality(
     mut commands: Commands,
+    quality: Res<GfxQuality>,
     mut shadow_map: ResMut<DirectionalLightShadowMap>,
     cam_q: Query<Entity, With<Bloom>>,
 ) {
-    if !low_quality_requested() {
+    if !quality.low {
         return;
     }
     shadow_map.size = 1024;
     for e in &cam_q {
         commands.entity(e).remove::<Bloom>();
+    }
+}
+
+fn sync_live_quality(
+    mut commands: Commands,
+    quality: Res<GfxQuality>,
+    cam_q: Query<(Entity, Has<Bloom>), With<Camera3d>>,
+) {
+    if !quality.is_changed() || quality.low {
+        return;
+    }
+    for (e, has_bloom) in &cam_q {
+        if !has_bloom {
+            commands.entity(e).insert(default_bloom());
+        }
     }
 }
 
@@ -550,25 +573,21 @@ pub(crate) fn build_mip_chain(image: &mut Image) -> bool {
         return false;
     }
 
-    // sRGB decode table; encode through a 4096-entry table to keep big textures cheap on WASM.
-    let to_lin: Vec<f32> = (0..256)
-        .map(|v| {
-            let c = v as f32 / 255.0;
-            if srgb {
-                srgb_to_linear(c)
-            } else {
-                c
-            }
-        })
-        .collect();
-    let from_lin: Vec<u8> = (0..4096)
-        .map(|i| {
-            let c = i as f32 / 4095.0;
-            let v = if srgb { linear_to_srgb(c) } else { c };
-            (v * 255.0 + 0.5).clamp(0.0, 255.0) as u8
-        })
-        .collect();
-    let enc = |v: f32| from_lin[((v * 4095.0 + 0.5) as usize).min(4095)];
+    // Cached sRGB LUTs (zero per-texture heap allocation on startup/glTF load).
+    static SRGB_TO_LIN: std::sync::OnceLock<[f32; 256]> = std::sync::OnceLock::new();
+    static LIN_TO_SRGB: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    let (to_lin, from_lin) = if srgb {
+        (
+            Some(SRGB_TO_LIN.get_or_init(|| std::array::from_fn(|v| srgb_to_linear(v as f32 / 255.0)))),
+            Some(LIN_TO_SRGB.get_or_init(|| {
+                (0..4096)
+                    .map(|i| (linear_to_srgb(i as f32 / 4095.0) * 255.0 + 0.5).clamp(0.0, 255.0) as u8)
+                    .collect()
+            })),
+        )
+    } else {
+        (None, None)
+    };
 
     let mut levels = 1u32;
     let mut prev_start = 0usize;
@@ -589,9 +608,17 @@ pub(crate) fn build_mip_chain(image: &mut Image) -> bool {
                     prev_start + (y1 * w + x0) * 4,
                     prev_start + (y1 * w + x1) * 4,
                 ];
-                for c in 0..3 {
-                    let s: f32 = idx.iter().map(|&i| to_lin[out[i + c] as usize]).sum();
-                    next.push(enc(s * 0.25));
+                if let (Some(dec), Some(enc)) = (to_lin, from_lin) {
+                    for c in 0..3 {
+                        let s: f32 = idx.iter().map(|&i| dec[out[i + c] as usize]).sum();
+                        let li = ((s * 0.25 * 4095.0 + 0.5) as usize).min(4095);
+                        next.push(enc[li]);
+                    }
+                } else {
+                    for c in 0..3 {
+                        let s: u32 = idx.iter().map(|&i| out[i + c] as u32).sum();
+                        next.push(((s + 2) / 4) as u8);
+                    }
                 }
                 // Alpha is linear in every format.
                 let a: u32 = idx.iter().map(|&i| out[i + 3] as u32).sum();
@@ -792,6 +819,7 @@ fn sky_for(kind: SceneKind, clear: Color) -> Option<SkyColors> {
 fn apply_scene_rig(
     state: Res<State<GameState>>,
     stats: Res<PlayerStats>,
+    quality: Res<GfxQuality>,
     clear: Res<ClearColor>,
     mut ambient: ResMut<AmbientLight>,
     mut ambient_track: Local<(f32, f32)>,
@@ -938,33 +966,50 @@ fn apply_scene_rig(
     for (mut fog, bloom, mut grading, mut exposure, cam_tf) in &mut cam_q {
         // Cutscene cranes and the kaiju follow cam sit far above the street: push fog out with them.
         let fog_sf = city_sf.max(cam_tf.translation.y / 14.0);
-        match (kind, sky) {
+        let (want_fog_col, want_falloff) = match (kind, sky) {
             (SceneKind::City, Some(s)) => {
                 let fog_col = s.horizon * 0.5 + s.zenith * 0.5;
-                fog.color = Color::LinearRgba(LinearRgba::new(fog_col.x, fog_col.y, fog_col.z, 0.38));
-                fog.falloff = FogFalloff::Linear {
-                    start: 60.0 * fog_sf.powf(0.8),
-                    end: 420.0 * fog_sf.powf(0.6),
-                };
+                (
+                    Color::LinearRgba(LinearRgba::new(fog_col.x, fog_col.y, fog_col.z, 0.38)),
+                    Some((60.0 * fog_sf.powf(0.8), 420.0 * fog_sf.powf(0.6))),
+                )
             }
-            (SceneKind::Anime, Some(s)) => {
-                fog.color = Color::LinearRgba(LinearRgba::new(s.horizon.x, s.horizon.y, s.horizon.z, 0.45));
-                fog.falloff = FogFalloff::Linear {
-                    start: 30.0,
-                    end: 220.0,
-                };
-            }
-            _ => {
-                if fog.color.alpha() != 0.0 {
-                    fog.color = Color::srgba(0.0, 0.0, 0.0, 0.0);
-                }
+            (SceneKind::Anime, Some(s)) => (
+                Color::LinearRgba(LinearRgba::new(s.horizon.x, s.horizon.y, s.horizon.z, 0.45)),
+                Some((30.0, 220.0)),
+            ),
+            _ => (Color::srgba(0.0, 0.0, 0.0, 0.0), None),
+        };
+        let a = LinearRgba::from(fog.color);
+        let b = LinearRgba::from(want_fog_col);
+        if (a.red - b.red)
+            .abs()
+            .max((a.green - b.green).abs())
+            .max((a.blue - b.blue).abs())
+            .max((a.alpha - b.alpha).abs())
+            > 1e-4
+        {
+            fog.color = want_fog_col;
+        }
+        if let Some((start, end)) = want_falloff {
+            let changed = !matches!(
+                fog.falloff,
+                FogFalloff::Linear { start: cs, end: ce }
+                    if (cs - start).abs() < 0.05 && (ce - end).abs() < 0.05
+            );
+            if changed {
+                fog.falloff = FogFalloff::Linear { start, end };
             }
         }
-        let want_bloom = match kind {
-            SceneKind::City | SceneKind::Anime => 0.07,
-            SceneKind::Apartment => 0.05,
-            SceneKind::Stylized => 0.06,
-            SceneKind::Casino => 0.15,
+        let want_bloom = if quality.low {
+            0.0
+        } else {
+            match kind {
+                SceneKind::City | SceneKind::Anime => 0.07,
+                SceneKind::Apartment => 0.05,
+                SceneKind::Stylized => 0.06,
+                SceneKind::Casino => 0.15,
+            }
         };
         if let Some(mut bloom) = bloom {
             if (bloom.intensity - want_bloom).abs() > 1e-4 {
@@ -1060,7 +1105,7 @@ fn ghost_city_occluders(
     ghost: Option<Res<GhostMaterial>>,
     cam_q: Query<&GlobalTransform, With<Camera3d>>,
     player_q: Query<&GlobalTransform, With<crate::player::Player>>,
-    building_q: Query<Entity, With<CityBuilding>>,
+    building_q: Query<(Entity, Option<&CachedBuildingAabb>), With<CityBuilding>>,
     group_q: Query<&Children, With<CityOccluderGroup>>,
     mut hold_q: Query<&mut GhostHold>,
     children_q: Query<&Children>,
@@ -1072,6 +1117,9 @@ fn ghost_city_occluders(
     };
     const HOLD_SECS: f32 = 0.45;
     let active = *state.get() == GameState::CityPlay && stats.in_city;
+    if !active && hold_q.is_empty() {
+        return;
+    }
     let cam_gt = cam_q.get_single().ok();
     let cam = cam_gt.map(|t| t.translation());
     let cam_right = cam_gt.map(|t| t.right().as_vec3()).unwrap_or(Vec3::X);
@@ -1081,30 +1129,47 @@ fn ghost_city_occluders(
     // Inside Pub 217 the camera is deliberately boxed in by walls: leave them alone.
     let hero_in_pub = hero.is_some_and(|h| crate::city::is_in_pub217(h, scale));
 
-    let mut units: Vec<(Entity, bool)> = building_q.iter().map(|e| (e, true)).collect();
+    let compute_unit_aabb = |unit: Entity| -> (Vec3, Vec3) {
+        let mut min = Vec3::splat(f32::MAX);
+        let mut max = Vec3::splat(f32::MIN);
+        for e in std::iter::once(unit).chain(children_q.iter_descendants(unit)) {
+            if let Ok((aabb, gt)) = bounds_q.get(e) {
+                let m = gt.affine().matrix3;
+                let he = aabb.half_extents;
+                let ext = Vec3::new(
+                    m.row(0).abs().dot(he),
+                    m.row(1).abs().dot(he),
+                    m.row(2).abs().dot(he),
+                );
+                let c = Vec3::from(gt.affine().transform_point3a(aabb.center));
+                min = min.min(c - ext);
+                max = max.max(c + ext);
+            }
+        }
+        (min, max)
+    };
+
+    // (unit entity, cached static bounds, allowed to ghost, cache AABB once ready)
+    let mut units: Vec<(Entity, Option<CachedBuildingAabb>, bool, bool)> = building_q
+        .iter()
+        .map(|(e, c)| (e, c.copied(), true, c.is_none()))
+        .collect();
     for children in &group_q {
-        units.extend(children.iter().map(|&c| (c, !hero_in_pub)));
+        units.extend(children.iter().map(|&c| (c, None, !hero_in_pub, false)));
     }
 
-    for (unit, allowed) in units {
+    for (unit, cached, allowed, cache_on_compute) in units {
         let mut occluding = false;
         if let (true, true, Some(cam), Some(hero)) = (active, allowed, cam, hero) {
-            let mut min = Vec3::splat(f32::MAX);
-            let mut max = Vec3::splat(f32::MIN);
-            for e in std::iter::once(unit).chain(children_q.iter_descendants(unit)) {
-                if let Ok((aabb, gt)) = bounds_q.get(e) {
-                    let m = gt.affine().matrix3;
-                    let he = aabb.half_extents;
-                    let ext = Vec3::new(
-                        m.row(0).abs().dot(he),
-                        m.row(1).abs().dot(he),
-                        m.row(2).abs().dot(he),
-                    );
-                    let c = Vec3::from(gt.affine().transform_point3a(aabb.center));
-                    min = min.min(c - ext);
-                    max = max.max(c + ext);
+            let (min, max) = if let Some(b) = cached {
+                (b.min, b.max)
+            } else {
+                let (min, max) = compute_unit_aabb(unit);
+                if cache_on_compute && min.x <= max.x {
+                    commands.entity(unit).insert(CachedBuildingAabb { min, max });
                 }
-            }
+                (min, max)
+            };
             let size = max - min;
             // Skip empty units and flat slabs (floors, rugs): they never block the view.
             if min.x <= max.x && size.y > 0.1 * size.x.min(size.z) {
@@ -1128,9 +1193,19 @@ fn ghost_city_occluders(
             }
         }
 
+        let had_hold = hold_q.get(unit).is_ok();
         let remaining = match hold_q.get_mut(unit) {
             Ok(mut h) => {
-                h.0 = if occluding { HOLD_SECS } else { h.0 - dt };
+                h.0 = if occluding {
+                    HOLD_SECS
+                } else if !active {
+                    0.0
+                } else {
+                    h.0 - dt
+                };
+                if h.0 <= 0.0 {
+                    commands.entity(unit).remove::<GhostHold>();
+                }
                 h.0
             }
             Err(_) => {
@@ -1143,6 +1218,9 @@ fn ghost_city_occluders(
             }
         };
         let want_ghost = remaining > 0.0;
+        if !want_ghost && !had_hold {
+            continue;
+        }
 
         for e in std::iter::once(unit).chain(children_q.iter_descendants(unit)) {
             let Ok((mut mat, ghosted)) = mat_q.get_mut(e) else {
@@ -1288,19 +1366,27 @@ pub fn city_roof_material(wall: Color) -> StandardMaterial {
 }
 
 #[derive(Default)]
-struct MeshBuf {
+pub(crate) struct TiledMeshBuf {
     pos: Vec<[f32; 3]>,
     nrm: Vec<[f32; 3]>,
     uv: Vec<[f32; 2]>,
     idx: Vec<u32>,
 }
 
-impl MeshBuf {
+impl TiledMeshBuf {
     /// Adds a box (centre, geometric size) whose UVs are world metres / tile. `world` is the
     /// box's real size (differs from `geom` when the entity transform scales a unit box).
     /// Side faces: u runs along the wall from its left edge, v runs up from `base_y`.
     /// Top/bottom: square `tile.x` grid, or one constant UV when `flat_top` is given.
-    fn push_box(&mut self, center: Vec3, geom: Vec3, world: Vec3, tile: Vec2, base_y: f32, flat_top: Option<[f32; 2]>) {
+    pub(crate) fn push_box(
+        &mut self,
+        center: Vec3,
+        geom: Vec3,
+        world: Vec3,
+        tile: Vec2,
+        base_y: f32,
+        flat_top: Option<[f32; 2]>,
+    ) {
         let faces = [
             (Vec3::Z, Vec3::X, Vec3::Y),
             (Vec3::NEG_Z, Vec3::NEG_X, Vec3::Y),
@@ -1329,7 +1415,7 @@ impl MeshBuf {
         }
     }
 
-    fn into_mesh(self) -> Mesh {
+    pub(crate) fn into_mesh(self) -> Mesh {
         Mesh::new(
             bevy::render::mesh::PrimitiveTopology::TriangleList,
             RenderAssetUsages::default(),
@@ -1345,7 +1431,7 @@ impl MeshBuf {
 /// transform scales to `world`, or `geom = world` for a box built at its real size.
 /// `base_y` is the world height of the box bottom (keeps facade floors on one global rhythm).
 pub fn tiled_box(geom: Vec3, world: Vec3, tile: Vec2, base_y: f32, flat_top: Option<[f32; 2]>) -> Mesh {
-    let mut b = MeshBuf::default();
+    let mut b = TiledMeshBuf::default();
     b.push_box(Vec3::ZERO, geom, world, tile, base_y, flat_top);
     b.into_mesh()
 }
@@ -1353,7 +1439,7 @@ pub fn tiled_box(geom: Vec3, world: Vec3, tile: Vec2, base_y: f32, flat_top: Opt
 /// One mesh holding the four kerb stones around a square sidewalk slab (outer edge `outer`,
 /// stones `width` wide, `height` tall, bottom at y = 0 in mesh space).
 pub fn kerb_ring_mesh(outer: f32, width: f32, height: f32, tile: f32) -> Mesh {
-    let mut b = MeshBuf::default();
+    let mut b = TiledMeshBuf::default();
     let off = (outer - width) * 0.5;
     let tile = Vec2::splat(tile);
     for (c, s) in [
