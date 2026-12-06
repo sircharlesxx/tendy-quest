@@ -544,12 +544,18 @@ fn suit_canvas(suit: usize, bg: [u8; 4]) -> PxCanvas {
     };
     match suit {
         0 => {
-            // Spade
-            c.circle(12.0, 7.5, 4.5, col);
-            c.circle(7.8, 12.2, 4.4, col);
-            c.circle(16.2, 12.2, 4.4, col);
-            c.line(12.0, 11.0, 12.0, 20.5, 1.8, col);
-            c.rect(9, 19, 15, 21, col);
+            // Spade: pointed top widening into two round lower lobes (an upside-down heart),
+            // flared stem. Must not read as a club (three round lobes).
+            for y in 2..=12_i32 {
+                let half = ((y - 2) as f32 * 0.82).round() as i32;
+                c.rect(12 - half, y, 12 + half, y, col);
+            }
+            c.circle(7.9, 13.0, 4.3, col);
+            c.circle(16.1, 13.0, 4.3, col);
+            c.rect(11, 13, 13, 19, col);
+            c.line(12.0, 16.0, 8.5, 21.0, 1.0, col);
+            c.line(12.0, 16.0, 15.5, 21.0, 1.0, col);
+            c.rect(8, 20, 16, 21, col);
         }
         1 => {
             // Heart
