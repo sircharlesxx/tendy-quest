@@ -2262,14 +2262,7 @@ pub fn animate_and_collect_pickups(
                 crate::audio::play_sfx("powerup");
                 match power.kind {
                     PowerupKind::HoneyMustard => stats.speed_boost_timer = 10.0,
-                    PowerupKind::RanchShield => {
-                        // Off Hand already holds one: the spare goes in the inventory bag
-                        if stats.has_ranch_shield {
-                            stats.ranch_shield_stowed = true;
-                        } else {
-                            stats.has_ranch_shield = true;
-                        }
-                    }
+                    PowerupKind::RanchShield => stats.has_ranch_shield = true,
                 }
             }
         }

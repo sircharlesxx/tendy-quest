@@ -8,15 +8,22 @@
 //! When an equippable item is received or picked up it auto-fills its slot if that slot is empty;
 //! if the slot is already in use it goes to the bag and a hint says so.
 //!
+//! Discovery: items.json is the catalog of every item. Items without a `stat` are owned once the
+//! player discovers them (send `DiscoverItem("id")` from any system, mark the item
+//! `discovered_by_default`, or use the `?discover=id,id2` test link). Undiscovered items show as
+//! "???" in their slot's list. Discovered items and generic equipment choices are saved in the
+//! browser (`tendy_inventory_v1`) and cleared with "Clear save".
+//!
 //! Names, descriptions, stats and slot assignments come from `assets/data/items.json`
 //! (`crate::items`). Pausing reuses the pause-menu mechanism: `ui::gameplay_running` gates
 //! gameplay systems while `InventoryState::open`, and `Time<Virtual>` is paused.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, PrimaryWindow};
+use serde::{Deserialize, Serialize};
 
 use crate::audio::play_sfx;
 use crate::items::{self, ItemDef, WeaponKind};
@@ -40,6 +47,26 @@ pub struct Equipment {
     slots: HashMap<String, String>,
     last_owned: HashMap<String, u32>,
     initialized: bool,
+    /// Item ids the player has discovered (saved).
+    discovered: HashSet<String>,
+    /// Discoveries waiting for the first frame after load (test link, early events).
+    pending: Vec<String>,
+    /// Last JSON written to browser storage (only re-save on change).
+    saved: String,
+}
+
+/// Discover an item by id: it becomes available in the inventory (auto-equipping into an empty
+/// slot). Send from any system with `EventWriter<DiscoverItem>`.
+#[derive(Event, Clone)]
+pub struct DiscoverItem(pub String);
+
+/// What's stored in the browser.
+#[derive(Serialize, Deserialize, Default)]
+struct SavedInventory {
+    #[serde(default)]
+    discovered: Vec<String>,
+    #[serde(default)]
+    slots: HashMap<String, String>,
 }
 
 #[derive(Component)]
@@ -69,9 +96,10 @@ impl Plugin for InventoryPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<InventoryState>()
             .init_resource::<Equipment>()
+            .add_event::<DiscoverItem>()
             .add_systems(
                 Update,
-                (auto_equip_new_items, toggle_inventory, handle_inventory_actions, refresh_inventory, hover_inventory_buttons)
+                (handle_discoveries, auto_equip_new_items, toggle_inventory, handle_inventory_actions, refresh_inventory, hover_inventory_buttons)
                     .chain(),
             );
     }
@@ -102,54 +130,52 @@ pub fn owned_count(stats: &PlayerStats, stat: Option<&str>) -> u32 {
             }
         }
         Some("estus_flasks") => stats.estus_flasks,
-        Some("has_ranch_shield") => stats.has_ranch_shield as u32 + stats.ranch_shield_stowed as u32,
         Some("tendy_wendies") => stats.tendy_wendies,
-        Some("has_ferris_hat") => stats.has_ferris_hat as u32,
         Some("has_license") => stats.has_license as u32,
         _ => 0,
     }
 }
 
-fn owned(stats: &PlayerStats, it: &ItemDef) -> u32 {
-    owned_count(stats, it.stat.as_deref())
+/// How many of an item the player has: items without a `stat` are owned once discovered.
+fn owned(stats: &PlayerStats, eq: &Equipment, it: &ItemDef) -> u32 {
+    match it.stat.as_deref() {
+        None | Some("discovered") => eq.discovered.contains(&it.id) as u32,
+        s => owned_count(stats, s),
+    }
+}
+
+fn is_discovered(stats: &PlayerStats, eq: &Equipment, it: &ItemDef) -> bool {
+    eq.discovered.contains(&it.id) || owned(stats, eq, it) > 0
+}
+
+/// Total AC bonus from equipped gear (each item's `ac` in items.json).
+pub fn equipped_ac(stats: &PlayerStats, eq: &Equipment) -> i32 {
+    items::db().items.iter().filter(|it| is_equipped(stats, eq, it)).map(|it| it.ac).sum()
+}
+
+/// "  (AC +2)" suffix for gear with an AC bonus.
+fn ac_suffix(it: &ItemDef) -> String {
+    if it.ac != 0 {
+        format!("  (AC {:+})", it.ac)
+    } else {
+        String::new()
+    }
 }
 
 /// Is this item currently worn in its equipment slot?
 fn is_equipped(stats: &PlayerStats, eq: &Equipment, it: &ItemDef) -> bool {
-    match it.id.as_str() {
-        "ranch_shield" => stats.has_ranch_shield,
-        "river_star_hat" => stats.has_ferris_hat && stats.ferris_hat_worn,
-        _ => {
-            owned(stats, it) > 0
-                && it.equip_slot.as_ref().is_some_and(|slot| eq.slots.get(slot) == Some(&it.id))
-        }
-    }
+    owned(stats, eq, it) > 0 && it.equip_slot.as_ref().is_some_and(|slot| eq.slots.get(slot) == Some(&it.id))
 }
 
-/// Equip (`on`) or unequip an item. Items with gameplay effects map onto their `PlayerStats`
-/// flags so unequipping really turns the effect off.
-fn set_equipped(stats: &mut PlayerStats, eq: &mut Equipment, it: &ItemDef, on: bool) {
-    match it.id.as_str() {
-        "ranch_shield" => {
-            if on && !stats.has_ranch_shield && stats.ranch_shield_stowed {
-                stats.ranch_shield_stowed = false;
-                stats.has_ranch_shield = true;
-            } else if !on && stats.has_ranch_shield {
-                stats.has_ranch_shield = false;
-                stats.ranch_shield_stowed = true;
-            }
-        }
-        "river_star_hat" => stats.ferris_hat_worn = on,
-        _ => {
-            let Some(slot) = it.equip_slot.clone() else {
-                return;
-            };
-            if on {
-                eq.slots.insert(slot, it.id.clone());
-            } else if eq.slots.get(&slot) == Some(&it.id) {
-                eq.slots.remove(&slot);
-            }
-        }
+/// Equip (`on`) or unequip an item (generic slot bookkeeping, saved with the inventory).
+fn set_equipped(_stats: &mut PlayerStats, eq: &mut Equipment, it: &ItemDef, on: bool) {
+    let Some(slot) = it.equip_slot.clone() else {
+        return;
+    };
+    if on {
+        eq.slots.insert(slot, it.id.clone());
+    } else if eq.slots.get(&slot) == Some(&it.id) {
+        eq.slots.remove(&slot);
     }
 }
 
@@ -189,11 +215,20 @@ fn slot_label(id: &str) -> &'static str {
 fn auto_equip_new_items(mut stats: ResMut<PlayerStats>, mut eq: ResMut<Equipment>) {
     let first = !eq.initialized;
     eq.initialized = true;
+    if first {
+        load_saved(&mut eq);
+    }
+    // Anything the player has ever held counts as discovered
+    for it in &items::db().items {
+        if !eq.discovered.contains(&it.id) && owned_count(&stats, it.stat.as_deref()) > 0 && it.stat.is_some() {
+            eq.discovered.insert(it.id.clone());
+        }
+    }
     for it in &items::db().items {
         let Some(slot) = it.equip_slot.as_deref() else {
             continue;
         };
-        let now = owned(&stats, it);
+        let now = owned(&stats, &eq, it);
         let before = eq.last_owned.get(&it.id).copied().unwrap_or(0);
         if now != before {
             eq.last_owned.insert(it.id.clone(), now);
@@ -235,6 +270,101 @@ fn auto_equip_new_items(mut stats: ResMut<PlayerStats>, mut eq: ResMut<Equipment
                 }
             }
         }
+    }
+    save_if_changed(&mut eq);
+}
+
+/// Load discovered items + equipment from the browser, add default discoveries, and queue any
+/// `?discover=` test-link items.
+fn load_saved(eq: &mut Equipment) {
+    let raw = crate::audio::load_inventory();
+    if let Ok(saved) = serde_json::from_str::<SavedInventory>(&raw) {
+        eq.discovered.extend(saved.discovered);
+        eq.slots.extend(saved.slots);
+    }
+    for it in &items::db().items {
+        if it.discovered_by_default {
+            eq.discovered.insert(it.id.clone());
+        }
+    }
+    eq.pending.extend(
+        crate::audio::discover_from_url()
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty()),
+    );
+    eq.saved = raw;
+}
+
+fn save_if_changed(eq: &mut Equipment) {
+    let mut discovered: Vec<String> = eq.discovered.iter().cloned().collect();
+    discovered.sort();
+    let saved = SavedInventory { discovered, slots: eq.slots.clone() };
+    let Ok(json) = serde_json::to_string(&saved) else {
+        return;
+    };
+    if json != eq.saved {
+        crate::audio::save_inventory(&json);
+        eq.saved = json;
+    }
+}
+
+/// Applies `DiscoverItem` events (and test-link discoveries) once the save is loaded.
+fn handle_discoveries(mut events: EventReader<DiscoverItem>, mut eq: ResMut<Equipment>, mut stats: ResMut<PlayerStats>) {
+    let mut ids: Vec<String> = events.read().map(|e| e.0.clone()).collect();
+    if ids.is_empty() && eq.pending.is_empty() {
+        return;
+    }
+    ids.extend(std::mem::take(&mut eq.pending));
+    if !eq.initialized {
+        eq.pending = ids;
+        return;
+    }
+    // Several discoveries in one frame (e.g. a reward of two items) share one message
+    let mut equipped_names: Vec<String> = Vec::new();
+    let mut bag_names: Vec<String> = Vec::new();
+    for id in ids {
+        let Some(it) = items::db().items.iter().find(|it| it.id == id) else {
+            warn!("DiscoverItem: no item '{id}' in assets/data/items.json");
+            continue;
+        };
+        if !eq.discovered.insert(id.clone()) {
+            continue;
+        }
+        // Auto-fill reports the "slot already in use" case; here we announce the rest
+        let slot_free = it
+            .equip_slot
+            .as_deref()
+            .map(|slot| occupant(&stats, &eq, slot, Some(&it.id)).is_none());
+        match (slot_free, it.equip_slot.as_deref()) {
+            (Some(true), Some(slot)) => equipped_names.push(format!("{} ({})", it.name, slot_label(slot))),
+            (None, _) => bag_names.push(it.name.clone()),
+            _ => {}
+        }
+        play_sfx("powerup");
+    }
+    let msg = match (equipped_names.is_empty(), bag_names.is_empty()) {
+        (false, true) => Some(format!(
+            "New item{} discovered: {}! Equipped.",
+            if equipped_names.len() > 1 { "s" } else { "" },
+            equipped_names.join(" and ")
+        )),
+        (true, false) => Some(format!(
+            "New item{} discovered: {}! Press [I] to see {}.",
+            if bag_names.len() > 1 { "s" } else { "" },
+            bag_names.join(" and "),
+            if bag_names.len() > 1 { "them" } else { "it" }
+        )),
+        (false, false) => Some(format!(
+            "New items discovered: {} (equipped) and {}! Press [I].",
+            equipped_names.join(" and "),
+            bag_names.join(" and ")
+        )),
+        (true, true) => None,
+    };
+    if let Some(msg) = msg {
+        stats.hint_text = msg;
+        stats.hint_bump = stats.hint_bump.wrapping_add(1);
     }
 }
 
@@ -346,7 +476,7 @@ fn handle_inventory_actions(
             }
             InvAction::Equip(id) => {
                 if let Some(it) = items::db().items.iter().find(|it| it.id == id) {
-                    if owned(&stats, it) > 0 {
+                    if owned(&stats, &eq, it) > 0 {
                         equip_swapping(&mut stats, &mut eq, it);
                         play_sfx("powerup");
                     }
@@ -441,8 +571,9 @@ fn signature(stats: &PlayerStats, eq: &Equipment, selected: Option<&str>, craft:
     stats.equipped_weapon.hash(&mut h);
     stats.in_city.hash(&mut h);
     for it in &items::db().items {
-        owned(stats, it).hash(&mut h);
+        owned(stats, eq, it).hash(&mut h);
         is_equipped(stats, eq, it).hash(&mut h);
+        is_discovered(stats, eq, it).hash(&mut h);
     }
     stats.in_craft_level.hash(&mut h);
     if stats.in_craft_level {
@@ -540,7 +671,7 @@ fn refresh_inventory(
     let mut bag_gear: Vec<(String, String, String)> = Vec::new();
     let mut bag_other: Vec<String> = Vec::new();
     for it in &db.items {
-        let n = owned(&stats, it);
+        let n = owned(&stats, &eq, it);
         if n == 0 {
             continue;
         }
@@ -548,13 +679,19 @@ fn refresh_inventory(
         if let Some(slot) = it.equip_slot.as_deref() {
             let spare = n - is_equipped(&stats, &eq, it) as u32;
             if spare > 0 {
-                let label = if spare > 1 { format!("{}  x{}", it.name, spare) } else { it.name.clone() };
+                let label = if spare > 1 {
+                    format!("{}  x{}{}", it.name, spare, ac_suffix(it))
+                } else {
+                    format!("{}{}", it.name, ac_suffix(it))
+                };
                 bag_gear.push((it.id.clone(), slot.to_string(), label));
             }
         } else {
             bag_other.push(if is_flag { it.name.clone() } else { format!("{}  x{}", it.name, n) });
         }
     }
+    let discovered_n = db.items.iter().filter(|it| is_discovered(&stats, &eq, it)).count();
+    let total_ac = equipped_ac(&stats, &eq);
     let craft_blocks: Vec<String> = match (stats.in_craft_level, craft.as_deref()) {
         (true, Some(c)) => CRAFT_BLOCK_NAMES
             .iter()
@@ -605,6 +742,7 @@ fn refresh_inventory(
                     })
                     .with_children(|hdr| {
                         text(hdr, "INVENTORY  -  PAUSED", 20.0, GOLD);
+                        text(hdr, format!("ARMOR CLASS  {:+}", total_ac), 15.0, Color::WHITE);
                         button(hdr, InvAction::Close, Color::WHITE, |b| text(b, "X", 13.0, Color::WHITE));
                     });
 
@@ -647,6 +785,7 @@ fn refresh_inventory(
                             match selected.as_deref() {
                                 None => {
                                     text(col, "Click a slot to see its options.", 12.5, DIM);
+                                    text(col, format!("DISCOVERED  {} / {} items", discovered_n, db.items.len()), 11.5, DIM);
                                     // Whole bag: gear (click to equip), consumables, blocks
                                     text(col, "BAG", 12.0, GOLD);
                                     col.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(4.0), ..default() })
@@ -708,6 +847,7 @@ fn refresh_inventory(
                                         match worn {
                                             Some(it) => {
                                                 text(c, it.name.clone(), 16.0, GOLD);
+                                                text(c, format!("AC bonus  {:+}", it.ac), 12.5, Color::WHITE);
                                                 if !it.description.is_empty() {
                                                     text(c, it.description.clone(), 12.0, Color::srgb(0.85, 0.85, 0.9));
                                                 }
@@ -732,6 +872,14 @@ fn refresh_inventory(
                                                 button(b, InvAction::Equip(id.clone()), GOLD, |bb| {
                                                     text(bb, format!("Equip  {label}"), 13.0, Color::WHITE);
                                                 });
+                                            }
+                                            // The rest of the catalog for this slot: used up, or still undiscovered
+                                            for it in db.items.iter().filter(|it| it.equip_slot.as_deref() == Some(slot)) {
+                                                if !is_discovered(&stats, &eq, it) {
+                                                    text(b, "???  (undiscovered)", 12.0, DIM);
+                                                } else if owned(&stats, &eq, it) == 0 {
+                                                    text(b, format!("{}  (none left)", it.name), 12.0, DIM);
+                                                }
                                             }
                                         });
                                 }

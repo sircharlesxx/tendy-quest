@@ -47,7 +47,7 @@
         void clearCachesAsync();
       }
 
-      const SAVE_KEYS = ["tendy_quest_save_v1", "tendy_quest_mom_defeated_v1", "tendy_wendies_v1", "tendy_craft_world_v1"];
+      const SAVE_KEYS = ["tendy_quest_save_v1", "tendy_quest_mom_defeated_v1", "tendy_wendies_v1", "tendy_craft_world_v1", "tendy_inventory_v1"];
       function snapshotSavesBeforeReload() {
         const snap = {};
         try {
@@ -259,6 +259,27 @@
           return false;
         }
       },
+      // Inventory: discovered items + chosen equipment, as a JSON string written by inventory.rs.
+      saveInventory(data) {
+        try {
+          localStorage.setItem("tendy_inventory_v1", String(data || ""));
+        } catch (_) {}
+      },
+      loadInventory() {
+        try {
+          return localStorage.getItem("tendy_inventory_v1") || "";
+        } catch (_) {
+          return "";
+        }
+      },
+      // Test link: ?discover=item_id,other_id discovers those items when the game starts.
+      discoverFromUrl() {
+        try {
+          return new URLSearchParams(window.location.search).get("discover") || "";
+        } catch (_) {
+          return "";
+        }
+      },
       // Persistent Tendy Wendies currency wallet tracked across casino play and future features.
       saveTendyWendies(amount) {
         const clean = Math.max(0, Math.floor(Number(amount) || 0));
@@ -311,6 +332,7 @@
           localStorage.removeItem("tendy_quest_mom_defeated_v1");
           localStorage.removeItem("tendy_wendies_v1");
           localStorage.removeItem("tendy_craft_world_v1");
+          localStorage.removeItem("tendy_inventory_v1");
         } catch (_) {}
         if (window.tendyTelemetry) window.tendyTelemetry.tendyWendies = 100;
       },

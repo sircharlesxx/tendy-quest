@@ -943,6 +943,8 @@ fn run_pause_clear_save(world: &mut World) {
         return;
     }
     crate::audio::clear_all_progress();
+    // Forget discovered items and equipment too (reloads from the now-empty save next frame)
+    world.insert_resource(crate::inventory::Equipment::default());
     let _ = world.run_system_once_with((false, true), restart_world_for_pause);
 }
 

@@ -47,7 +47,7 @@
         void clearCachesAsync();
       }
 
-      const SAVE_KEYS = ["tendy_quest_save_v1", "tendy_quest_mom_defeated_v1", "tendy_wendies_v1", "tendy_craft_world_v1"];
+      const SAVE_KEYS = ["tendy_quest_save_v1", "tendy_quest_mom_defeated_v1", "tendy_wendies_v1", "tendy_craft_world_v1", "tendy_inventory_v1"];
       function snapshotSavesBeforeReload() {
         const snap = {};
         try {
@@ -259,6 +259,27 @@
           return false;
         }
       },
+      // Inventory: discovered items + chosen equipment, as a JSON string written by inventory.rs.
+      saveInventory(data) {
+        try {
+          localStorage.setItem("tendy_inventory_v1", String(data || ""));
+        } catch (_) {}
+      },
+      loadInventory() {
+        try {
+          return localStorage.getItem("tendy_inventory_v1") || "";
+        } catch (_) {
+          return "";
+        }
+      },
+      // Test link: ?discover=item_id,other_id discovers those items when the game starts.
+      discoverFromUrl() {
+        try {
+          return new URLSearchParams(window.location.search).get("discover") || "";
+        } catch (_) {
+          return "";
+        }
+      },
       // Persistent Tendy Wendies currency wallet tracked across casino play and future features.
       saveTendyWendies(amount) {
         const clean = Math.max(0, Math.floor(Number(amount) || 0));
@@ -311,6 +332,7 @@
           localStorage.removeItem("tendy_quest_mom_defeated_v1");
           localStorage.removeItem("tendy_wendies_v1");
           localStorage.removeItem("tendy_craft_world_v1");
+          localStorage.removeItem("tendy_inventory_v1");
         } catch (_) {}
         if (window.tendyTelemetry) window.tendyTelemetry.tendyWendies = 100;
       },
@@ -4079,7 +4101,7 @@
       font-size: 0.83rem;
     }
   </style>
-<link rel="modulepreload" href="./tendy-quest-6a323a57798f1d19.js" crossorigin="anonymous" integrity="sha384-l6jlDENk2Lorre37YiMXSDhtKu9pF+nen2e2F/jaRJHxNbtJskw/iuJdr+yCLcJU"><link rel="modulepreload" href="./snippets/tendy-quest-c026b4135f450439/inline0.js" crossorigin="anonymous" integrity="sha384-CogAU8z8AW1DByI1NNte7ZVW3l/E/hji6RPeeUGBI5oZVqpOj4ZjWta7UlqqlVHC"><link rel="preload" href="./tendy-quest-3c6b0b32e958a0df_bg.wasm" crossorigin="anonymous" integrity="sha384-GVzYPqf0HsKuHOU2N4r0FfMMTd+sdvdA3ILuG52J8YKpZuPZVvQvel/8d3ezzJH8" as="fetch" type="application/wasm"></head>
+<link rel="modulepreload" href="./tendy-quest-15337ef26cdb5c16.js" crossorigin="anonymous" integrity="sha384-KGGkqhnWYb97/+H5ioRdS/PDF+SWc6Hktm1Xyfy2jM+AueK7U/io+c85t+Z39468"><link rel="modulepreload" href="./snippets/tendy-quest-c026b4135f450439/inline0.js" crossorigin="anonymous" integrity="sha384-CogAU8z8AW1DByI1NNte7ZVW3l/E/hji6RPeeUGBI5oZVqpOj4ZjWta7UlqqlVHC"><link rel="preload" href="./tendy-quest-f864e03662f6ead9_bg.wasm" crossorigin="anonymous" integrity="sha384-fjdlgiNHjJrA9zyZ6bQoDHJlOt+kIDKxyDJHwmy7YYw7Tw/IU2xOOcrT11bYV7Hp" as="fetch" type="application/wasm"></head>
 <body>
   <div id="loading">
     <h1>TENDY QUEST</h1>
@@ -8433,9 +8455,9 @@
   </script>
 
 <script type="module">
-import init, * as bindings from './tendy-quest-6a323a57798f1d19.js';
+import init, * as bindings from './tendy-quest-15337ef26cdb5c16.js';
 
-const wasm = await init({ module_or_path: './tendy-quest-3c6b0b32e958a0df_bg.wasm' });
+const wasm = await init({ module_or_path: './tendy-quest-f864e03662f6ead9_bg.wasm' });
 
 
 window.wasmBindings = bindings;

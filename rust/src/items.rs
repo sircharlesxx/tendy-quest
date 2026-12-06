@@ -103,6 +103,12 @@ pub struct ItemDef {
     /// Equipment slot it fills while owned (one of `equip_slots`); `None` = goes in the bag.
     #[serde(default)]
     pub equip_slot: Option<String>,
+    /// Known (and, for items without a `stat`, owned) from the start of a new game.
+    #[serde(default)]
+    pub discovered_by_default: bool,
+    /// Armor class bonus while equipped.
+    #[serde(default)]
+    pub ac: i32,
 }
 
 // Names, descriptions and `items` are read by the inventory screen.

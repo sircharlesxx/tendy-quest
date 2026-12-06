@@ -724,8 +724,10 @@ pub fn sync_ferris_cool_hat(
     mut prop_q: Query<&mut Transform, With<FerrisHatPropeller>>,
 ) {
     let dt = time.delta_secs().min(0.05);
-    // Worn = earned and equipped in the inventory's Helmet slot.
-    let worn = stats.has_ferris_hat && stats.ferris_hat_worn;
+    // The River Star propeller hat is retired (the full Ferris ride now discovers the Viking
+    // Pillow Helmet, an inventory item), so it is never shown and Stan keeps his Vikings hat.
+    let worn = false;
+    let _ = &stats;
     for mut v in &mut cool_hat_vis_q {
         let want = if worn { Visibility::Inherited } else { Visibility::Hidden };
         if *v != want {

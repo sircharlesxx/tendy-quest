@@ -1,5 +1,5 @@
 {
-  "_comment": "Weapon and item definitions. Baked into the game at build time (rust/src/items.rs); edit and rebuild to change them. Items with an equip_slot show in that equipment slot of the inventory (I) while owned; the rest show in the bag. 'stat' names the PlayerStats value that says how many you have ('always' = always owned).",
+  "_comment": "Catalog of every weapon and item in the game. Baked in at build time (rust/src/items.rs); edit and rebuild. Items with an equip_slot go in that inventory slot. 'stat' names the PlayerStats value that says how many the player has ('always' = always owned); items with no stat are owned once DISCOVERED. Undiscovered items show as '???' in the inventory. Discover an item with discovered_by_default: true, in code with crate::inventory::DiscoverItem(\"id\"), or by test link ?discover=id,id2.",
   "equip_slots": [
     "helmet",
     "cape",
@@ -90,7 +90,9 @@
       "kind": "armor",
       "description": "Stan's trusty red-and-black plaid onesie. Hood up, zipper ready.",
       "stat": "always",
-      "equip_slot": "chest"
+      "equip_slot": "chest",
+      "discovered_by_default": true,
+      "ac": 1
     },
     {
       "id": "grenade",
@@ -107,14 +109,6 @@
       "stat": "estus_flasks"
     },
     {
-      "id": "ranch_shield",
-      "name": "Ranch Shield",
-      "kind": "powerup",
-      "description": "Blocks the next hit.",
-      "stat": "has_ranch_shield",
-      "equip_slot": "off_hand"
-    },
-    {
       "id": "tendy_wendies",
       "name": "Tendy Wendies",
       "kind": "currency",
@@ -122,19 +116,27 @@
       "stat": "tendy_wendies"
     },
     {
-      "id": "river_star_hat",
-      "name": "River Star Propeller Hat",
-      "kind": "cosmetic",
-      "description": "Earned by riding the River Star all the way around. Twice.",
-      "stat": "has_ferris_hat",
-      "equip_slot": "helmet"
-    },
-    {
       "id": "license",
       "name": "License",
       "kind": "key",
       "description": "Proof you're allowed behind the wheel.",
       "stat": "has_license"
+    },
+    {
+      "id": "viking_cape",
+      "name": "Viking Blanket Cape",
+      "kind": "armor",
+      "description": "Fleece viking blanket cape, it holds a fond remembrance for missed field goals of seasons endings passed",
+      "equip_slot": "cape",
+      "ac": 1
+    },
+    {
+      "id": "viking_pillow_helmet",
+      "name": "Viking Pillow Helmet",
+      "kind": "armor",
+      "description": "An inefficient helmet, with minimal AC, made of pillows and goat horns while high on gas station Boner pills",
+      "equip_slot": "helmet",
+      "ac": 1
     }
   ]
 }
