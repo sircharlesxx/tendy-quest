@@ -5244,6 +5244,7 @@
       let params;
       try { params = new URLSearchParams(window.location.search); } catch (_) { params = new URLSearchParams(""); }
       const mpParam = (params.get("mp") || "").toLowerCase();
+      const mpSafeParam = (params.get("mp_safe") || "").toLowerCase();
       const isForcedSolo = mpParam === "off" || mpParam === "0" || mpParam === "solo";
       const onlineStorageKey = "tendy_mp_online";
       const readOnlinePref = () => {
@@ -5294,8 +5295,8 @@
       const MQTT_SIGNAL_URL = "wss://broker.emqx.io:8084/mqtt";
       const DEFAULT_STUN = [
         { urls: "stun:stun.l.google.com:19302" },
-        { urls: "stun:stun1.l.google.com:19302" },
         { urls: "stun:stun.cloudflare.com:3478" },
+        { urls: "stun:stun1.l.google.com:19302" },
       ];
 
       const stunRaw = params.get("mp_stun") || "";
@@ -5314,12 +5315,35 @@
       const isTouchHint = (() => {
         try { return !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches); } catch (_) { return false; }
       })();
+      const isAndroidHint = (() => {
+        try { return /Android/i.test(navigator.userAgent || ""); } catch (_) { return false; }
+      })();
       function getNetConnection() {
         try { return navigator.connection || navigator.mozConnection || navigator.webkitConnection || null; } catch (_) { return null; }
       }
-      function isCellularOrMobile() {
+      function isAndroidDevice() {
+        try { if (/Android/i.test(navigator.userAgent || "")) return true; } catch (_) {}
+        return isAndroidHint;
+      }
+      function isCellularNetwork() {
+        const nc = getNetConnection();
+        return !!(nc && (nc.type === "cellular" || nc.saveData));
+      }
+      function isAndroidCellularConstrained() {
+        if (mpSafeParam === "1" || mpSafeParam === "true") return true;
+        if (mpSafeParam === "0" || mpSafeParam === "false") return false;
         const nc = getNetConnection();
         if (nc && (nc.type === "cellular" || nc.saveData)) return true;
+        // Android Chrome often omits or reports "unknown" for nc.type even on 5G cellular,
+        // so Android defaults to the gentle 5G-safe profile unless explicitly on Wi-Fi/Ethernet.
+        if (isAndroidDevice()) {
+          return !(nc && (nc.type === "wifi" || nc.type === "ethernet"));
+        }
+        return false;
+      }
+      function isCellularOrMobile() {
+        if (isAndroidCellularConstrained()) return true;
+        if (isAndroidDevice()) return true;
         return isTouchHint;
       }
 
@@ -6416,6 +6440,7 @@
               iceServers: stunUrl ? [{ urls: stunUrl }] : [],
               bundlePolicy: "max-bundle",
               rtcpMuxPolicy: "require",
+              iceCandidatePoolSize: 0,
             });
             attachVoiceHandlers(pc, isHost);
             const st = pc.createDataChannel("st", { negotiated: true, id: 0, ordered: false, maxRetransmits: 0 });
@@ -6457,10 +6482,12 @@
       }
 
       function iceGathered(pc, timeoutMs) {
-        if (pc.iceGatheringState === "complete") return Promise.resolve();
+        if (pc.iceGatheringState === "complete") return Promise.resolve(true);
+        if (pc.signalingState === "closed") return Promise.resolve(false);
         return new Promise((res) => {
           let doneFlag = false;
           let graceTimer = null;
+          let gotSrflx = false;
           const finish = () => {
             if (doneFlag) return;
             doneFlag = true;
@@ -6468,21 +6495,27 @@
             if (graceTimer) clearTimeout(graceTimer);
             pc.removeEventListener("icegatheringstatechange", onChange);
             pc.removeEventListener("icecandidate", onCand);
-            res();
+            pc.removeEventListener("signalingstatechange", onSig);
+            res(gotSrflx);
           };
           const onChange = () => { if (pc.iceGatheringState === "complete") finish(); };
+          const onSig = () => { if (pc.signalingState === "closed") finish(); };
           const onCand = (e) => {
             if (!e.candidate) {
               finish();
               return;
             }
-            if (!graceTimer && e.candidate.candidate && (e.candidate.candidate.includes("typ srflx") || e.candidate.candidate.includes("typ relay"))) {
-              graceTimer = setTimeout(finish, 350);
+            if (e.candidate.candidate && (e.candidate.candidate.includes("typ srflx") || e.candidate.candidate.includes("typ relay"))) {
+              gotSrflx = true;
+              if (!graceTimer) {
+                graceTimer = setTimeout(finish, isAndroidCellularConstrained() ? 450 : 350);
+              }
             }
           };
           const timer = setTimeout(finish, timeoutMs || 2500);
           pc.addEventListener("icegatheringstatechange", onChange);
           pc.addEventListener("icecandidate", onCand);
+          pc.addEventListener("signalingstatechange", onSig);
         });
       }
 
@@ -6511,8 +6544,9 @@
         const b = new TextEncoder().encode(s);
         return [(b.length >> 8) & 0xff, b.length & 0xff, ...b];
       }
-      function mqttConnectPkt(clientId) {
-        const vh = [0, 4, 77, 81, 84, 84, 4, 0x02, 0, 30]; // MQTT, v4, cleanSession, keepalive=30s
+      function mqttConnectPkt(clientId, keepaliveSec) {
+        const ka = Math.max(15, Math.min(120, (keepaliveSec | 0) || 30));
+        const vh = [0, 4, 77, 81, 84, 84, 4, 0x02, (ka >> 8) & 0xff, ka & 0xff]; // MQTT, v4, cleanSession
         const pl = mqttStr(clientId);
         return new Uint8Array([0x10, ...mqttRemLen(vh.length + pl.length), ...vh, ...pl]);
       }
@@ -6563,11 +6597,25 @@
         let cleanCloses = 0;
         let zombieCloses = 0;
         let netResetTimer = null;
+        let pendingDemandTimer = null;
         let shard = initialShard | 0;
         let infoHash = makeInfoHash(room, shard);
         let shardJoinedAt = performance.now();
         let sawFirstSignal = false;
         let trackersUp = 0;
+        let stunCursor = 0;
+        let remotePeerSeenUntil = 0;
+        let pcCreatedCount = 0;
+        let lastPcCreatedAt = 0;
+        let activeGentleGather = 0;
+        let flapCooldownUntil = 0;
+        let flapCount = 0;
+        let linkDownForFlap = false;
+        let flapRecordedOnDown = false;
+        const pcCreationTimes = [];
+        const peerFailState = new Map();
+        const flapTimes = [];
+        const lastPresenceReplyAt = new Map();
 
         const conns = new Map();        // peer_id -> conn record
         const pendingOffers = new Map();// offer_id -> { pc, st, ev, createdAt, announced }
@@ -6606,7 +6654,83 @@
           },
         ];
 
-        const iceServers = stunUrl ? [...DEFAULT_STUN, { urls: stunUrl }] : DEFAULT_STUN;
+        const isGentle = () => isAndroidCellularConstrained();
+        const activePeerDemand = () => performance.now() < remotePeerSeenUntil;
+        const notePeerDemand = (ttlMs = 90000) => {
+          remotePeerSeenUntil = Math.max(remotePeerSeenUntil, performance.now() + ttlMs);
+        };
+        const activeIceServers = () => {
+          const gentle = isGentle();
+          if (stunUrl) return gentle ? [{ urls: stunUrl }] : [{ urls: stunUrl }, DEFAULT_STUN[0]];
+          if (gentle) return [DEFAULT_STUN[stunCursor % DEFAULT_STUN.length]];
+          return [DEFAULT_STUN[0], DEFAULT_STUN[1]];
+        };
+        const signalTargetCount = () => (isGentle() ? Math.min(2, trackerStates.length) : trackerStates.length);
+        const offerPoolTarget = () => (isGentle() ? (activePeerDemand() ? 1 : 0) : (isCellularOrMobile() ? 2 : 4));
+
+        function isPeerBackedOff(peerId) {
+          if (!peerId) return false;
+          const st = peerFailState.get(peerId);
+          return !!(st && performance.now() < st.nextTryAt);
+        }
+        function recordPeerFailure(peerId) {
+          if (!peerId) return;
+          const cur = peerFailState.get(peerId) || { fails: 0, nextTryAt: 0 };
+          cur.fails++;
+          const waitMs = Math.min(60000, 5000 * Math.pow(2, Math.min(4, cur.fails - 1)));
+          cur.nextTryAt = performance.now() + waitMs;
+          peerFailState.set(peerId, cur);
+        }
+        function clearPeerFailure(peerId) {
+          if (peerId) peerFailState.delete(peerId);
+        }
+        function canAllocatePeerConn() {
+          if (closed || signalingSuspended) return false;
+          if (!isGentle()) return true;
+          const now = performance.now();
+          if (now < flapCooldownUntil) return false;
+          while (pcCreationTimes.length && now - pcCreationTimes[0] > 30000) pcCreationTimes.shift();
+          if (pcCreationTimes.length >= 4) return false;
+          if (now - lastPcCreatedAt < 500) return false;
+          return true;
+        }
+        function markPeerConnAllocated() {
+          const now = performance.now();
+          lastPcCreatedAt = now;
+          pcCreatedCount++;
+          pcCreationTimes.push(now);
+        }
+        function makePeerConn() {
+          markPeerConnAllocated();
+          return new RTCPeerConnection({
+            iceServers: activeIceServers(),
+            bundlePolicy: "max-bundle",
+            rtcpMuxPolicy: "require",
+            iceCandidatePoolSize: 0,
+          });
+        }
+        function currentFlapDelay(recentFlaps, gentle) {
+          if (recentFlaps >= 4) return gentle ? 12000 : 2500;
+          if (recentFlaps === 3) return gentle ? 7000 : 2000;
+          if (recentFlaps === 2) return gentle ? 3000 : 1200;
+          return gentle ? 1200 : 700;
+        }
+        function recordFlap(increment) {
+          const now = performance.now();
+          while (flapTimes.length && now - flapTimes[0] > 60000) flapTimes.shift();
+          if (increment !== false) {
+            flapTimes.push(now);
+            flapCount++;
+          }
+          const gentle = isGentle();
+          const recentFlaps = flapTimes.length;
+          const delayMs = currentFlapDelay(recentFlaps, gentle);
+          if (recentFlaps >= 4 && gentle) {
+            flapCooldownUntil = Math.max(flapCooldownUntil, now + 20000);
+            setStatus("5G signal settling (cooling down WebRTC)...");
+          }
+          return { delayMs, recentFlaps };
+        }
 
         function openConnCount() {
           let n = 0;
@@ -6696,6 +6820,7 @@
 
         function attachDataChannels(c, remotePeerId) {
           c.remotePeerId = remotePeerId || c.remotePeerId || "";
+          c.wasOpened = false;
           c.disconnectTimer = null;
           c.cleaned = false;
           c.st.binaryType = "arraybuffer";
@@ -6705,6 +6830,21 @@
           c.ev.onopen = () => {
             if (closed || net.transport !== t) return;
             c.open = true;
+            c.wasOpened = true;
+            clearPeerFailure(c.remotePeerId);
+            remotePeerSeenUntil = 0;
+            if (isGentle()) {
+              if (pendingDemandTimer) {
+                clearTimeout(pendingDemandTimer);
+                pendingDemandTimer = null;
+              }
+              for (const [oid, po] of [...pendingOffers]) {
+                if (po !== c) {
+                  pendingOffers.delete(oid);
+                  closePeerConn(po);
+                }
+              }
+            }
             if (c.disconnectTimer) {
               clearTimeout(c.disconnectTimer);
               c.disconnectTimer = null;
@@ -6722,6 +6862,7 @@
           const teardown = () => {
             if (c.cleaned) return;
             c.cleaned = true;
+            if (!c.wasOpened && c.remotePeerId) recordPeerFailure(c.remotePeerId);
             closePeerConn(c);
             if (c.offerId && pendingOffers.get(c.offerId) === c) pendingOffers.delete(c.offerId);
             if (c.remotePeerId && conns.get(c.remotePeerId) === c) conns.delete(c.remotePeerId);
@@ -6752,12 +6893,13 @@
               return;
             }
             if ((cs === "disconnected" || ice === "disconnected") && !c.disconnectTimer) {
+              const disconnectGraceMs = isCellularOrMobile() ? 10000 : 5000;
               c.disconnectTimer = setTimeout(() => {
                 c.disconnectTimer = null;
                 if (!c.cleaned && (c.pc.connectionState === "disconnected" || c.pc.iceConnectionState === "disconnected")) {
                   teardown();
                 }
-              }, 5000);
+              }, disconnectGraceMs);
             }
           };
           c.pc.onconnectionstatechange = handleState;
@@ -6778,40 +6920,65 @@
             await offerPoolPromise;
             if (closed || signalingSuspended) return;
           }
+          const gentle = isGentle();
+          const mobile = isCellularOrMobile();
+          if (gentle) {
+            if (!activePeerDemand() || performance.now() < flapCooldownUntil) return;
+          }
+          const effectiveTarget = gentle ? Math.min(1, targetCount) : mobile ? Math.min(2, targetCount) : Math.min(4, targetCount);
           const readyOffers = [...pendingOffers.values()].filter((c) => !!c.sdp).length;
-          const needed = Math.max(0, Math.min(4, targetCount) - readyOffers);
+          const needed = Math.max(0, effectiveTarget - readyOffers);
           if (needed === 0) return;
-          offerPoolPromise = (async () => {
-            const jobs = [];
-            for (let i = 0; i < needed; i++) {
-              jobs.push((async () => {
-                if (closed || signalingSuspended) return;
-                const offerIdBytes = new Uint32Array(3);
-                crypto.getRandomValues(offerIdBytes);
-                const offerId = Array.from(offerIdBytes, (x) => x.toString(16).padStart(8, "0")).join("").slice(0, 20);
-                const pc = new RTCPeerConnection({ iceServers, bundlePolicy: "max-bundle", rtcpMuxPolicy: "require" });
-                attachVoiceHandlers(pc, true);
-                const st = pc.createDataChannel("st", { negotiated: true, id: 0, ordered: false, maxRetransmits: 0 });
-                const ev = pc.createDataChannel("ev", { negotiated: true, id: 1, ordered: true });
-                const c = { pc, st, ev, open: false, bindsId: true, boundId: 0, offerId, createdAt: performance.now(), sdp: "" };
-                attachDataChannels(c, null);
-                pendingOffers.set(offerId, c);
-                try {
-                  await pc.setLocalDescription(await pc.createOffer());
-                  await iceGathered(pc, 1800);
-                  if (closed || signalingSuspended || !pc.localDescription || !pendingOffers.has(offerId)) {
-                    pendingOffers.delete(offerId);
-                    closePeerConn(c);
-                    return;
-                  }
-                  c.sdp = pc.localDescription.sdp;
-                } catch (_) {
-                  pendingOffers.delete(offerId);
-                  closePeerConn(c);
-                }
-              })());
+
+          async function createOneOffer() {
+            if (closed || signalingSuspended || (gentle && activeGentleGather > 0) || !canAllocatePeerConn()) return false;
+            const offerIdBytes = new Uint32Array(3);
+            crypto.getRandomValues(offerIdBytes);
+            const offerId = Array.from(offerIdBytes, (x) => x.toString(16).padStart(8, "0")).join("").slice(0, 20);
+            const pc = makePeerConn();
+            attachVoiceHandlers(pc, true);
+            const st = pc.createDataChannel("st", { negotiated: true, id: 0, ordered: false, maxRetransmits: 0 });
+            const ev = pc.createDataChannel("ev", { negotiated: true, id: 1, ordered: true });
+            const c = { pc, st, ev, open: false, wasOpened: false, bindsId: true, boundId: 0, offerId, createdAt: performance.now(), sdp: "" };
+            attachDataChannels(c, null);
+            pendingOffers.set(offerId, c);
+            try {
+              await pc.setLocalDescription(await pc.createOffer());
+              const gotSrflx = await iceGathered(pc, gentle ? 2500 : 1800);
+              if (gentle && !gotSrflx && !stunUrl) {
+                stunCursor = (stunCursor + 1) % DEFAULT_STUN.length;
+              }
+              if (closed || signalingSuspended || !pc.localDescription || !pendingOffers.has(offerId) || (gentle && !activePeerDemand())) {
+                pendingOffers.delete(offerId);
+                closePeerConn(c);
+                return false;
+              }
+              c.sdp = pc.localDescription.sdp;
+              return true;
+            } catch (_) {
+              pendingOffers.delete(offerId);
+              closePeerConn(c);
+              return false;
             }
-            await Promise.all(jobs);
+          }
+
+          offerPoolPromise = (async () => {
+            if (gentle || mobile) {
+              for (let i = 0; i < needed; i++) {
+                if (closed || signalingSuspended) break;
+                await createOneOffer();
+                if (i + 1 < needed && !closed && !signalingSuspended) {
+                  await new Promise((r) => setTimeout(r, 250));
+                }
+              }
+            } else {
+              for (let i = 0; i < needed; i += 2) {
+                if (closed || signalingSuspended) break;
+                const batch = [createOneOffer()];
+                if (i + 1 < needed) batch.push(createOneOffer());
+                await Promise.all(batch);
+              }
+            }
           })();
           try {
             await offerPoolPromise;
@@ -6827,7 +6994,10 @@
             scheduleRetry(stEntry);
             return;
           }
-          if (performance.now() - stEntry.lastAnnounceAt < (forceOffers ? 300 : 1200)) return;
+          const now = performance.now();
+          const gentle = isGentle();
+          const minGap = forceOffers ? (gentle ? 800 : 300) : (gentle ? 3000 : 1200);
+          if (now - stEntry.lastAnnounceAt < minGap) return;
           const roomSlotsLeft = Math.max(0, MESH_MAX_REMOTES - openConnCount());
           const offersPayload = [];
           if (roomSlotsLeft > 0) {
@@ -6835,12 +7005,16 @@
             for (const entry of pendingOffers) {
               if (entry[1].sdp) ready.push(entry);
             }
-            if (ready.length === 0) return;
-            const rot = (stEntry.idx || 0) % ready.length;
-            const limit = Math.min(4, ready.length);
-            for (let k = 0; k < limit; k++) {
-              const [oid, c] = ready[(rot + k) % ready.length];
-              offersPayload.push({ offer_id: oid, offer: { type: "offer", sdp: c.sdp } });
+            if (ready.length === 0) {
+              if (!gentle) return;
+              if (now - stEntry.lastAnnounceAt < (forceOffers ? 2500 : 12000)) return;
+            } else {
+              const rot = (stEntry.idx || 0) % ready.length;
+              const limit = Math.min(4, ready.length);
+              for (let k = 0; k < limit; k++) {
+                const [oid, c] = ready[(rot + k) % ready.length];
+                offersPayload.push({ offer_id: oid, offer: { type: "offer", sdp: c.sdp } });
+              }
             }
           }
           const payload = {
@@ -6885,19 +7059,47 @@
           }
           if (msg.info_hash && msg.info_hash !== infoHash) return;
           if (msg.to_peer_id && msg.to_peer_id !== myPeerId) return;
+          if (!msg.peer_id && (typeof msg.incomplete === "number" || typeof msg.complete === "number")) {
+            const swarmCount = (Number(msg.incomplete) || 0) + (Number(msg.complete) || 0);
+            if (swarmCount > openConnCount() + 1 && openConnCount() < MESH_MAX_REMOTES) {
+              notePeerDemand();
+              if (isGentle() && readyOfferCount() === 0 && !pendingDemandTimer && performance.now() >= flapCooldownUntil) {
+                pendingDemandTimer = setTimeout(async () => {
+                  pendingDemandTimer = null;
+                  if (closed || signalingSuspended || net.transport !== t) return;
+                  if (openConnCount() < MESH_MAX_REMOTES && readyOfferCount() === 0 && performance.now() >= flapCooldownUntil && activePeerDemand()) {
+                    await prepareOfferPool(1);
+                    if (closed || signalingSuspended || net.transport !== t || readyOfferCount() === 0) return;
+                    for (const s of trackerStates) {
+                      if (s.ready) sendAnnounce(s, true);
+                    }
+                  }
+                }, 1400);
+              }
+            }
+            if (swarmCount > MESH_MAX_REMOTES + 1 && openConnCount() === 0 && sawFirstSignal && performance.now() - shardJoinedAt >= 16000) {
+              bumpShard();
+            }
+          }
           if (!msg.peer_id || msg.peer_id === myPeerId) return;
+          const knownOpen = conns.get(msg.peer_id);
+          if (!(knownOpen && knownOpen.open)) notePeerDemand();
+
+          const halfOpenMs = isCellularOrMobile() ? 9000 : 4500;
 
           // MQTT broadcast fan-out: when a peer announces multiple offers on the shared topic,
           // let each higher peer_id deterministically pick an offer index, and let the lower peer_id
           // re-announce so both sides converge cleanly without dual-offer glare.
           if (Array.isArray(msg.offers) && msg.offers.length && !msg.offer) {
+            if (isPeerBackedOff(msg.peer_id)) return;
             const existing = conns.get(msg.peer_id);
             const staleHalfOpen = existing && !existing.open && (
-              performance.now() - (existing.createdAt || 0) >= 4500 ||
+              performance.now() - (existing.createdAt || 0) >= halfOpenMs ||
               existing.pc.connectionState === "failed" ||
               existing.pc.connectionState === "closed"
             );
-            if (myPeerId > msg.peer_id && (!existing || staleHalfOpen) && openConnCount() < MESH_MAX_REMOTES) {
+            const canAnswer = myPeerId > msg.peer_id || (isGentle() && pendingOffers.size === 0);
+            if (canAnswer && (!existing || staleHalfOpen) && openConnCount() < MESH_MAX_REMOTES) {
               let h = 0;
               for (let i = 0; i < myPeerId.length; i++) h = ((h * 31) + myPeerId.charCodeAt(i)) | 0;
               const pick = msg.offers[Math.abs(h) % msg.offers.length];
@@ -6909,8 +7111,50 @@
                   offer: pick.offer,
                 }));
               }
-            } else if (myPeerId < msg.peer_id && (!existing || !existing.open) && pendingOffers.size > 0) {
-              sendAnnounce(stEntry, true);
+            } else if (myPeerId < msg.peer_id && (!existing || !existing.open)) {
+              if (pendingOffers.size > 0) {
+                sendAnnounce(stEntry, true);
+              } else if (isGentle() && performance.now() >= flapCooldownUntil) {
+                await prepareOfferPool(1);
+                if (!closed && !signalingSuspended && readyOfferCount() > 0) sendAnnounce(stEntry, true);
+              }
+            }
+            return;
+          }
+
+          // Lightweight presence announce (sent on Android/cellular while alone, without SDP offers).
+          if (!msg.offer && !msg.answer && (!Array.isArray(msg.offers) || !msg.offers.length)) {
+            if (isPeerBackedOff(msg.peer_id)) return;
+            const existing = conns.get(msg.peer_id);
+            const staleHalfOpen = existing && !existing.open && (
+              performance.now() - (existing.createdAt || 0) >= halfOpenMs ||
+              existing.pc.connectionState === "failed" ||
+              existing.pc.connectionState === "closed"
+            );
+            if ((!existing || staleHalfOpen) && openConnCount() < MESH_MAX_REMOTES) {
+              if (!isGentle() && readyOfferCount() > 0) {
+                sendAnnounce(stEntry, true);
+              } else if (isGentle() && performance.now() >= flapCooldownUntil) {
+                if (myPeerId < msg.peer_id) {
+                  if (readyOfferCount() === 0) await prepareOfferPool(1);
+                  if (!closed && !signalingSuspended && readyOfferCount() > 0) sendAnnounce(stEntry, true);
+                } else if (stEntry.isMqtt && !msg.to_peer_id) {
+                  const nowPr = performance.now();
+                  const prevPr = lastPresenceReplyAt.get(msg.peer_id) || 0;
+                  if (nowPr - prevPr > 5000) {
+                    lastPresenceReplyAt.set(msg.peer_id, nowPr);
+                    try {
+                      sendSignalObj(stEntry, {
+                        action: "announce",
+                        info_hash: infoHash,
+                        peer_id: myPeerId,
+                        to_peer_id: msg.peer_id,
+                        numwant: 5,
+                      });
+                    } catch (_) {}
+                  }
+                }
+              }
             }
             return;
           }
@@ -6918,6 +7162,9 @@
           // Incoming WebRTC offer from another Free Roam player.
           if (msg.offer && msg.offer.type === "offer" && typeof msg.offer.sdp === "string" && msg.offer_id) {
             if (openConnCount() >= MESH_MAX_REMOTES) {
+              return;
+            }
+            if (isPeerBackedOff(msg.peer_id)) {
               return;
             }
             if (myPeerId < msg.peer_id && pendingOffers.size > 0) {
@@ -6928,7 +7175,7 @@
               if (existing.open || myPeerId < msg.peer_id) return;
               if (existing.offerId && existing.offerId === msg.offer_id) return;
               if (
-                performance.now() - (existing.createdAt || 0) < 4500 &&
+                performance.now() - (existing.createdAt || 0) < halfOpenMs &&
                 existing.pc.connectionState !== "failed" &&
                 existing.pc.connectionState !== "closed"
               ) {
@@ -6937,18 +7184,36 @@
               closePeerConn(existing);
               conns.delete(msg.peer_id);
             }
-            const pc = new RTCPeerConnection({ iceServers, bundlePolicy: "max-bundle", rtcpMuxPolicy: "require" });
-            attachVoiceHandlers(pc, false);
-            const st = pc.createDataChannel("st", { negotiated: true, id: 0, ordered: false, maxRetransmits: 0 });
-            const ev = pc.createDataChannel("ev", { negotiated: true, id: 1, ordered: true });
-            const c = { pc, st, ev, open: false, bindsId: true, boundId: 0, offerId: msg.offer_id, createdAt: performance.now() };
-            attachDataChannels(c, msg.peer_id);
-            conns.set(msg.peer_id, c);
+            if (isGentle()) {
+              if (activeGentleGather > 0) return;
+              if (pendingDemandTimer) {
+                clearTimeout(pendingDemandTimer);
+                pendingDemandTimer = null;
+              }
+              for (const [oid, po] of [...pendingOffers]) {
+                pendingOffers.delete(oid);
+                closePeerConn(po);
+              }
+            }
+            if (!canAllocatePeerConn()) return;
+            activeGentleGather++;
+            let pc = null;
+            let c = null;
             try {
+              pc = makePeerConn();
+              attachVoiceHandlers(pc, false);
+              const st = pc.createDataChannel("st", { negotiated: true, id: 0, ordered: false, maxRetransmits: 0 });
+              const ev = pc.createDataChannel("ev", { negotiated: true, id: 1, ordered: true });
+              c = { pc, st, ev, open: false, wasOpened: false, bindsId: true, boundId: 0, offerId: msg.offer_id, createdAt: performance.now() };
+              attachDataChannels(c, msg.peer_id);
+              conns.set(msg.peer_id, c);
               await pc.setRemoteDescription({ type: "offer", sdp: msg.offer.sdp });
               await ensureAnswererAudio(pc);
               await pc.setLocalDescription(await pc.createAnswer());
-              await iceGathered(pc, 2400);
+              const gotSrflx = await iceGathered(pc, isGentle() ? 3000 : 2400);
+              if (isGentle() && !gotSrflx && !stunUrl) {
+                stunCursor = (stunCursor + 1) % DEFAULT_STUN.length;
+              }
               if (closed || signalingSuspended || !pc.localDescription) return;
               const answerObj = {
                 action: "announce",
@@ -6973,8 +7238,10 @@
                 if (fallbackEntry) sendSignalObj(fallbackEntry, answerObj);
               }
             } catch (_) {
-              if (conns.get(msg.peer_id) === c) conns.delete(msg.peer_id);
-              closePeerConn(c);
+              if (c && conns.get(msg.peer_id) === c) conns.delete(msg.peer_id);
+              if (c) closePeerConn(c);
+            } finally {
+              activeGentleGather = Math.max(0, activeGentleGather - 1);
             }
             return;
           }
@@ -7040,15 +7307,17 @@
               const now = performance.now();
               stEntry.lastRxAt = now;
               if (stEntry.isMqtt) {
-                try { ws.send(mqttConnectPkt("tq_" + myPeerId.slice(6))); } catch (_) {}
+                try { ws.send(mqttConnectPkt("tq_" + myPeerId.slice(6), isGentle() ? 45 : 30)); } catch (_) {}
                 return;
               }
               stEntry.ready = true;
               stEntry.lastReadyAt = now;
               if (!sawFirstSignal) { sawFirstSignal = true; shardJoinedAt = now; }
               updateTrackersUp();
-              setStatus(openConnCount() ? ("Connected (" + (net.peers.size + 1) + "/5 | Shard " + (shard + 1) + ")") : ("Searching Cedar Rapids squad (Shard " + (shard + 1) + ", Signal " + trackersUp + "/" + trackerStates.length + ")..."));
-              if (openConnCount() < MESH_MAX_REMOTES) await prepareOfferPool(isCellularOrMobile() ? 3 : 4);
+              const sigTarget = signalTargetCount();
+              setStatus(openConnCount() ? ("Connected (" + (net.peers.size + 1) + "/5 | Shard " + (shard + 1) + ")") : ("Searching Cedar Rapids squad (Shard " + (shard + 1) + ", Signal " + Math.min(trackersUp, sigTarget) + "/" + sigTarget + ")..."));
+              const initTarget = offerPoolTarget();
+              if (openConnCount() < MESH_MAX_REMOTES && initTarget > 0) await prepareOfferPool(initTarget);
               if (closed || signalingSuspended || stEntry.ws !== ws) return;
               sendAnnounce(stEntry, true);
               refreshPanel();
@@ -7067,8 +7336,10 @@
                     if (!sawFirstSignal) { sawFirstSignal = true; shardJoinedAt = now; }
                     updateTrackersUp();
                     try { ws.send(mqttSubscribePkt(1, "tendy-quest/v1/" + infoHash)); } catch (_) {}
-                    setStatus(openConnCount() ? ("Connected (" + (net.peers.size + 1) + "/5 | Shard " + (shard + 1) + ")") : ("Searching Cedar Rapids squad (Shard " + (shard + 1) + ", Signal " + trackersUp + "/" + trackerStates.length + ")..."));
-                    if (openConnCount() < MESH_MAX_REMOTES) await prepareOfferPool(isCellularOrMobile() ? 3 : 4);
+                    const sigTarget = signalTargetCount();
+                    setStatus(openConnCount() ? ("Connected (" + (net.peers.size + 1) + "/5 | Shard " + (shard + 1) + ")") : ("Searching Cedar Rapids squad (Shard " + (shard + 1) + ", Signal " + Math.min(trackersUp, sigTarget) + "/" + sigTarget + ")..."));
+                    const initTarget = offerPoolTarget();
+                    if (openConnCount() < MESH_MAX_REMOTES && initTarget > 0) await prepareOfferPool(initTarget);
                     if (closed || signalingSuspended || stEntry.ws !== ws) return;
                     sendAnnounce(stEntry, true);
                     refreshPanel();
@@ -7112,7 +7383,7 @@
           shardJoinedAt = performance.now();
           for (const c of pendingOffers.values()) closePeerConn(c);
           pendingOffers.clear();
-          prepareOfferPool(isCellularOrMobile() ? 3 : 4).then(() => {
+          prepareOfferPool(offerPoolTarget()).then(() => {
             if (closed || signalingSuspended) return;
             for (const stEntry of trackerStates) {
               if (!stEntry.ready) continue;
@@ -7126,10 +7397,19 @@
           setStatus("Shard full, trying Shard " + (shard + 1) + "...");
         }
 
+        const startGentle = isGentle();
         const startMobile = isCellularOrMobile();
         const startNow = performance.now();
         for (const stEntry of trackerStates) {
-          if (!startMobile || stEntry.isMqtt || stEntry.idx === 0) {
+          if (startGentle) {
+            if (stEntry.idx === 0) {
+              connectTracker(stEntry);
+            } else if (stEntry.isMqtt) {
+              stEntry.nextRetryAt = startNow + 1200;
+            } else {
+              stEntry.nextRetryAt = startNow + 6000;
+            }
+          } else if (!startMobile || stEntry.isMqtt || stEntry.idx === 0) {
             connectTracker(stEntry);
           } else {
             stEntry.nextRetryAt = startNow + stEntry.idx * 600;
@@ -7139,24 +7419,28 @@
         const maintTimer = setInterval(async () => {
           if (closed || net.transport !== t || signalingSuspended || (typeof navigator !== "undefined" && navigator.onLine === false)) return;
           const now = performance.now();
+          const gentle = isGentle();
           const mobile = isCellularOrMobile();
-          const offerTarget = mobile ? 3 : 4;
-          const offerTtlMs = mobile ? 75000 : 45000;
+          const offerTarget = offerPoolTarget();
+          const offerTtlMs = gentle ? 120000 : mobile ? 90000 : 45000;
+          const effOfferTtlMs = (gentle && !activePeerDemand()) ? 8000 : offerTtlMs;
           for (const [oid, c] of [...pendingOffers]) {
-            if (now - c.createdAt > offerTtlMs) {
+            if (now - c.createdAt > effOfferTtlMs) {
               pendingOffers.delete(oid);
               closePeerConn(c);
             }
           }
-          // Prune stale half-open connections older than 10s so retries can proceed.
+          // Prune stale half-open connections so retries can proceed (with per-peer backoff).
+          const staleConnMs = mobile ? 16000 : 10000;
           for (const [pid, c] of [...conns]) {
-            if (!c.open && now - (c.createdAt || 0) > 10000) {
+            if (!c.open && now - (c.createdAt || 0) > staleConnMs) {
               conns.delete(pid);
+              recordPeerFailure(pid);
               closePeerConn(c);
             }
           }
           const slotsLeft = Math.max(0, MESH_MAX_REMOTES - openConnCount());
-          if (slotsLeft > 0 && readyOfferCount() < offerTarget) {
+          if (slotsLeft > 0 && offerTarget > 0 && readyOfferCount() < offerTarget) {
             await prepareOfferPool(offerTarget);
             if (closed || signalingSuspended) return;
           }
@@ -7164,6 +7448,7 @@
           if (slotsLeft === 0) {
             primaryKeep = trackerStates.find((x) => x.isMqtt && x.ready) || trackerStates.find((x) => x.ready) || null;
           }
+          let wtSocketActive = trackerStates.some((x) => !x.isMqtt && x.ws);
           for (const stEntry of trackerStates) {
             if (slotsLeft === 0 && primaryKeep && stEntry !== primaryKeep) {
               if (stEntry.ws) closeTrackerSocket(stEntry, 1000, "squad-full", false);
@@ -7173,7 +7458,10 @@
               stEntry.backoffMs = 4000;
             }
             if (!stEntry.ws && now >= stEntry.nextRetryAt) {
-              connectTracker(stEntry);
+              if (stEntry.isMqtt || !gentle || !wtSocketActive) {
+                connectTracker(stEntry);
+                if (!stEntry.isMqtt && stEntry.ws) wtSocketActive = true;
+              }
               continue;
             }
             if (stEntry.ws && stEntry.ws.readyState === WebSocket.OPEN && stEntry.ws.bufferedAmount > 65536) {
@@ -7188,7 +7476,8 @@
                   scheduleRetry(stEntry);
                   continue;
                 }
-                if (!stEntry.awaitingPong && now - stEntry.lastRxAt >= 18000 && stEntry.ws && stEntry.ws.readyState === WebSocket.OPEN) {
+                const mqttPingMs = gentle ? 25000 : 18000;
+                if (!stEntry.awaitingPong && now - stEntry.lastRxAt >= mqttPingMs && stEntry.ws && stEntry.ws.readyState === WebSocket.OPEN) {
                   try {
                     stEntry.ws.send(new Uint8Array([0xc0, 0x00]));
                     stEntry.awaitingPong = true;
@@ -7200,7 +7489,9 @@
                 scheduleRetry(stEntry);
                 continue;
               }
-              const announcePeriod = mobile
+              const announcePeriod = gentle
+                ? (!activePeerDemand() ? 15000 : (openConnCount() === 0 ? 10000 : (slotsLeft > 0 ? 20000 : 75000)))
+                : mobile
                 ? (openConnCount() === 0 ? 8000 : (slotsLeft > 0 ? 18000 : 75000))
                 : (openConnCount() === 0 ? 4500 : (slotsLeft > 0 ? (now - shardJoinedAt < 45000 ? 6500 : 15000) : 60000));
               if (now - stEntry.lastAnnounceAt >= announcePeriod) {
@@ -7225,22 +7516,43 @@
             if (!closed && net.peers.size === 0) bumpShard();
           },
           get trackersUp() { return trackersUp; },
+          get signalTarget() { return signalTargetCount(); },
           openWsCount,
+          markLinkRestored() {
+            linkDownForFlap = false;
+          },
           debugMetrics() {
+            const stunUrls = activeIceServers();
             return {
               openWebSockets: openWsCount(),
               pendingOffers: pendingOffers.size,
               signalingSuspended,
               cleanCloses,
               zombieCloses,
+              cellularSafe: isGentle(),
+              activePeerDemand: activePeerDemand(),
+              pcCreatedCount,
+              flapCount,
+              flapProtected: performance.now() < flapCooldownUntil,
+              signalTarget: signalTargetCount(),
+              stunServer: (stunUrls[0] && stunUrls[0].urls) || "",
             };
           },
           suspendSignaling(reason) {
             if (closed) return;
             signalingSuspended = true;
+            if ((reason === "offline" || reason === "net-none") && !linkDownForFlap) {
+              linkDownForFlap = true;
+              flapRecordedOnDown = true;
+              recordFlap(true);
+            }
             if (netResetTimer) {
               clearTimeout(netResetTimer);
               netResetTimer = null;
+            }
+            if (pendingDemandTimer) {
+              clearTimeout(pendingDemandTimer);
+              pendingDemandTimer = null;
             }
             for (const stEntry of trackerStates) {
               closeTrackerSocket(stEntry, 1000, reason || "suspend", false);
@@ -7256,23 +7568,28 @@
               clearTimeout(netResetTimer);
               netResetTimer = null;
             }
+            const gentle = isGentle();
             const wasSuspended = signalingSuspended;
             signalingSuspended = false;
+            linkDownForFlap = false;
             const now = performance.now();
             if (wasSuspended) {
               for (const stEntry of trackerStates) {
                 stEntry.backoffMs = 4000;
                 stEntry.lastAnnounceAt = 0;
-                stEntry.nextRetryAt = now + (stEntry.isMqtt ? 0 : stEntry.idx * 250);
+                stEntry.nextRetryAt = now + (gentle ? (stEntry.isMqtt ? 1200 : stEntry.idx === 0 ? 0 : 6000) : (stEntry.isMqtt ? 0 : stEntry.idx * 250));
               }
             }
             for (const stEntry of trackerStates) {
-              if (!stEntry.ws && (stEntry.idx === 0 || stEntry.isMqtt || now >= stEntry.nextRetryAt)) {
+              if (gentle) {
+                if (!stEntry.ws && stEntry.idx === 0) connectTracker(stEntry);
+              } else if (!stEntry.ws && (stEntry.idx === 0 || stEntry.isMqtt || now >= stEntry.nextRetryAt)) {
                 connectTracker(stEntry);
               }
             }
-            if (openConnCount() < MESH_MAX_REMOTES) {
-              void prepareOfferPool(isCellularOrMobile() ? 3 : 4);
+            const target = offerPoolTarget();
+            if (openConnCount() < MESH_MAX_REMOTES && target > 0 && (!gentle || performance.now() >= flapCooldownUntil)) {
+              void prepareOfferPool(target);
             }
             setStatus(openConnCount() ? ("Connected (" + (net.peers.size + 1) + "/5 | Shard " + (shard + 1) + ")") : ("Searching Cedar Rapids squad (Shard " + (shard + 1) + ")..."));
             refreshPanel();
@@ -7290,10 +7607,13 @@
                 if (c.boundId) removePeer(c.boundId);
               }
             }
+            const isRecoveryFromDown = reason === "online" && flapRecordedOnDown;
+            flapRecordedOnDown = false;
+            const { delayMs } = recordFlap(!isRecoveryFromDown);
             netResetTimer = setTimeout(() => {
               netResetTimer = null;
               if (!closed) t.resumeSignaling(reason || "net-change");
-            }, 700);
+            }, delayMs);
           },
           send(buf, reliable, except) {
             let n = 0;
@@ -7311,6 +7631,11 @@
               clearTimeout(netResetTimer);
               netResetTimer = null;
             }
+            if (pendingDemandTimer) {
+              clearTimeout(pendingDemandTimer);
+              pendingDemandTimer = null;
+            }
+            peerFailState.clear();
             clearInterval(maintTimer);
             clearInterval(pingTimer);
             for (const stEntry of trackerStates) {
@@ -7488,6 +7813,7 @@
         }
       }
 
+      let lastMetaKeepaliveAt = 0;
       setInterval(() => {
         const now = performance.now();
         if (net.transport && now - net.lastSendAt > KEEPALIVE_MS - 100) {
@@ -7497,6 +7823,10 @@
             sendMeta();
           }
           net.lastSendAt = now;
+        }
+        if (net.transport && net.transport.kind !== "mesh" && net.peers.size > 0 && now - lastMetaKeepaliveAt >= PROBE_INTERVAL_MS) {
+          sendMeta();
+          lastMetaKeepaliveAt = now;
         }
         for (const [id, p] of [...net.peers]) if (now - p.last > PEER_TIMEOUT_MS) removePeer(id);
         updateTelemetry();
@@ -7552,30 +7882,57 @@
       });
       window.addEventListener("online", () => {
         if (netChangeDebounce) clearTimeout(netChangeDebounce);
+        if (net.transport && net.transport.markLinkRestored) net.transport.markLinkRestored();
+        const metrics = getTransportMetrics();
+        if (!metrics.signalingSuspended && net.transport && (net.transport.trackersUp || 0) > 0) return;
+        const delay = isAndroidCellularConstrained() ? 1500 : 800;
         netChangeDebounce = setTimeout(() => {
           netChangeDebounce = null;
           if (document.visibilityState !== "hidden" && net.transport && net.transport.resetForNetworkChange) {
             net.transport.resetForNetworkChange("online");
           }
-        }, 800);
+        }, delay);
       });
       (() => {
         const nc = getNetConnection();
         if (!nc || typeof nc.addEventListener !== "function") return;
-        const connSig = () => (nc.type || "") + "|" + (nc.effectiveType || "") + "|" + (nc.saveData ? "1" : "0");
-        let lastConnSig = connSig();
+        const normType = (ty) => {
+          const s = String(ty || "").toLowerCase();
+          return (s && s !== "unknown" && s !== "other") ? s : "";
+        };
+        let lastType = normType(nc.type);
         nc.addEventListener("change", () => {
-          const sig = connSig();
-          if (sig === lastConnSig) return;
-          lastConnSig = sig;
-          if (document.visibilityState === "hidden" || !net.onlinePref) return;
+          const ty = normType(nc.type);
+          if (document.visibilityState === "hidden" || !net.onlinePref) {
+            if (ty) lastType = ty;
+            return;
+          }
+          if (ty === "none") {
+            lastType = "none";
+            if (netChangeDebounce) { clearTimeout(netChangeDebounce); netChangeDebounce = null; }
+            if (net.transport && net.transport.suspendSignaling) {
+              net.transport.suspendSignaling("net-none");
+              setStatus("Offline (waiting for network...)");
+            }
+            return;
+          }
+          if (!ty) return;
+          if (!lastType) {
+            lastType = ty;
+            return;
+          }
+          if (ty === lastType) return;
+          const prevType = lastType;
+          lastType = ty;
+          if (net.transport && net.transport.markLinkRestored) net.transport.markLinkRestored();
           if (netChangeDebounce) clearTimeout(netChangeDebounce);
+          const delay = isAndroidCellularConstrained() ? 3500 : 1800;
           netChangeDebounce = setTimeout(() => {
             netChangeDebounce = null;
             if (document.visibilityState !== "hidden" && net.transport && net.transport.resetForNetworkChange) {
-              net.transport.resetForNetworkChange("net-change");
+              net.transport.resetForNetworkChange("net-change:" + prevType + "->" + ty);
             }
-          }, 1500);
+          }, delay);
         });
       })();
 
@@ -7615,9 +7972,10 @@
         if (!show) return;
         const taken = getTakenChars();
         const sigUp = net.transport && typeof net.transport.trackersUp === "number" ? net.transport.trackersUp : 0;
+        const sigTarget = net.transport && typeof net.transport.signalTarget === "number" ? net.transport.signalTarget : 4;
         const squadCount = net.peers.size + 1;
         ui.charSub.textContent = "Room: " + net.room + "  |  Squad: " + squadCount + "/5"
-          + (net.transportKind === "mesh" ? ("  |  Signal: " + sigUp + "/4") : "")
+          + (net.transportKind === "mesh" ? ("  |  Signal: " + Math.min(sigUp, sigTarget) + "/" + sigTarget) : "")
           + "  |  " + net.status;
         if (net.charSelectNotice) {
           ui.charNotice.textContent = net.charSelectNotice;
@@ -7862,7 +8220,20 @@
         if (net.transport && typeof net.transport.debugMetrics === "function") {
           return net.transport.debugMetrics();
         }
-        return { openWebSockets: 0, pendingOffers: 0, signalingSuspended: false, cleanCloses: 0, zombieCloses: 0 };
+        return {
+          openWebSockets: 0,
+          pendingOffers: 0,
+          signalingSuspended: false,
+          cleanCloses: 0,
+          zombieCloses: 0,
+          cellularSafe: isAndroidCellularConstrained(),
+          activePeerDemand: false,
+          pcCreatedCount: 0,
+          flapCount: 0,
+          flapProtected: false,
+          signalTarget: 0,
+          stunServer: "",
+        };
       }
 
       function updateTelemetry() {
@@ -7892,6 +8263,13 @@
           signalingSuspended: m.signalingSuspended,
           cleanCloses: m.cleanCloses,
           zombieCloses: m.zombieCloses,
+          cellularSafe: m.cellularSafe,
+          activePeerDemand: m.activePeerDemand,
+          pcCreatedCount: m.pcCreatedCount,
+          flapCount: m.flapCount,
+          flapProtected: m.flapProtected,
+          signalTarget: m.signalTarget,
+          stunServer: m.stunServer,
           status: net.status,
           peers: net.peers.size,
           connections: net.transport ? net.transport.connCount() : 0,
@@ -8017,6 +8395,13 @@
             signalingSuspended: m.signalingSuspended,
             cleanCloses: m.cleanCloses,
             zombieCloses: m.zombieCloses,
+            cellularSafe: m.cellularSafe,
+            activePeerDemand: m.activePeerDemand,
+            pcCreatedCount: m.pcCreatedCount,
+            flapCount: m.flapCount,
+            flapProtected: m.flapProtected,
+            signalTarget: m.signalTarget,
+            stunServer: m.stunServer,
             status: net.status,
             squadInfo: Array.from(squadInfo()),
             voice: { micOn: voice.micOn, deafened: voice.deafened, pcs: voice.pcs.size, remoteStreams: voice.audios.size },
