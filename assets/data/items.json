@@ -1,0 +1,140 @@
+{
+  "_comment": "Weapon and item definitions. Baked into the game at build time (rust/src/items.rs); edit and rebuild to change them. Items with an equip_slot show in that equipment slot of the inventory (I) while owned; the rest show in the bag. 'stat' names the PlayerStats value that says how many you have ('always' = always owned).",
+  "equip_slots": [
+    "helmet",
+    "cape",
+    "weapon_hand",
+    "off_hand",
+    "chest",
+    "legs",
+    "boots"
+  ],
+  "combat": {
+    "bullet_vs_lexie_chip_multiplier": 0.5,
+    "bullet_vs_lexie_full_power_multiplier": 1.4,
+    "lexie_chip_floor_hp": 75
+  },
+  "weapons": [
+    {
+      "id": "lightsaber",
+      "slot": 0,
+      "name": "Lightsaber",
+      "kind": "melee",
+      "description": "Close-range swings that block and parry. The only blade that can finish Lexie.",
+      "damage": 18,
+      "heavy_multiplier": 1.85,
+      "full_power_damage": 85
+    },
+    {
+      "id": "pistol",
+      "slot": 1,
+      "name": "9mm Pistol",
+      "kind": "gun",
+      "description": "Accurate single shots.",
+      "damage": 20,
+      "fire_interval": 0.24,
+      "automatic": false,
+      "projectile_speed": 92,
+      "projectile_life": 1.35,
+      "pellets": 1,
+      "impulse": 13.5,
+      "car_knock": 6.5,
+      "shake": 0.08,
+      "sound": "gunshot"
+    },
+    {
+      "id": "tendy_shotgun",
+      "slot": 2,
+      "name": "Tendy Shotgun",
+      "kind": "gun",
+      "description": "Six-pellet cone blast with heavy knockback.",
+      "damage": 11,
+      "fire_interval": 0.72,
+      "automatic": false,
+      "projectile_speed": 78,
+      "projectile_life": 1.35,
+      "pellets": 6,
+      "pellet_spread": 0.09,
+      "pellet_vertical_jitter": 0.035,
+      "impulse": 18.5,
+      "car_knock": 13.0,
+      "shake": 0.24,
+      "sound": "shotgun"
+    },
+    {
+      "id": "smg",
+      "slot": 3,
+      "name": "SMG",
+      "kind": "gun",
+      "description": "Hold to spray. Fastest damage, light knockback.",
+      "damage": 11.5,
+      "fire_interval": 0.095,
+      "automatic": true,
+      "projectile_speed": 96,
+      "projectile_life": 1.35,
+      "pellets": 1,
+      "aim_jitter": [
+        0.028,
+        0.02
+      ],
+      "impulse": 9.5,
+      "car_knock": 4.0,
+      "shake": 0.05,
+      "sound": "smg_shot"
+    }
+  ],
+  "items": [
+    {
+      "id": "buffalo_plaid_onesie",
+      "name": "Buffalo Plaid Onesie",
+      "kind": "armor",
+      "description": "Stan's trusty red-and-black plaid onesie. Hood up, zipper ready.",
+      "stat": "always",
+      "equip_slot": "chest"
+    },
+    {
+      "id": "grenade",
+      "name": "Grenade",
+      "kind": "throwable",
+      "description": "Lob it, watch it bounce, enjoy the boom.",
+      "stat": "grenades"
+    },
+    {
+      "id": "estus_flask",
+      "name": "Estus Flask",
+      "kind": "consumable",
+      "description": "Drink to restore hearts.",
+      "stat": "estus_flasks"
+    },
+    {
+      "id": "ranch_shield",
+      "name": "Ranch Shield",
+      "kind": "powerup",
+      "description": "Blocks the next hit.",
+      "stat": "has_ranch_shield",
+      "equip_slot": "off_hand"
+    },
+    {
+      "id": "tendy_wendies",
+      "name": "Tendy Wendies",
+      "kind": "currency",
+      "description": "The local currency. Earn it, spend it.",
+      "stat": "tendy_wendies"
+    },
+    {
+      "id": "river_star_hat",
+      "name": "River Star Propeller Hat",
+      "kind": "cosmetic",
+      "description": "Earned by riding the River Star all the way around. Twice.",
+      "stat": "has_ferris_hat",
+      "equip_slot": "helmet"
+    },
+    {
+      "id": "license",
+      "name": "License",
+      "kind": "key",
+      "description": "Proof you're allowed behind the wheel.",
+      "stat": "has_license"
+    }
+  ]
+}

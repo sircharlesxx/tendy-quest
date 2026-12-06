@@ -5572,16 +5572,18 @@ pub fn update_city_lexie(
             lexie.hit_flash = 0.32;
             crate::player::register_saber_hit(&mut player, &mut stats, contact);
             play_sfx("saber_hit");
-            let heavy_mul = if stats.heavy_attack { 1.85 } else { 1.0 };
+            // Lightsaber stats come from assets/data/items.json (`crate::items`).
+            let saber = crate::items::weapon(0);
+            let heavy_mul = if stats.heavy_attack { saber.heavy_multiplier } else { 1.0 };
             if stats.tendies < 50 {
                 // Chip damage capped until all 50 tendies give Skyscraper Titan Power
-                lexie.hp = (lexie.hp - 18.0 * heavy_mul).max(75.0);
+                lexie.hp = (lexie.hp - saber.damage * heavy_mul).max(crate::items::combat().lexie_chip_floor_hp);
                 stats.hint_text = format!(
                     "Collect all 50 TENDIES ({}/50) for Full Skyscraper Titan Power to finish Lexie!",
                     stats.tendies
                 );
             } else {
-                lexie.hp -= 85.0;
+                lexie.hp -= saber.full_power_damage;
                 stats.score += 1200;
             }
             stats.boss_hp = lexie.hp.max(0.0);

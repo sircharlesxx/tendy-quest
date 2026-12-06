@@ -56,7 +56,10 @@ pub struct PlayerStats {
     pub total_tendies: u32,
     pub dash_energy: f32,
     pub speed_boost_timer: f32,
+    /// Ranch Shield worn in the Off Hand (blocks the next hit).
     pub has_ranch_shield: bool,
+    /// A Ranch Shield carried in the inventory bag instead of worn (no effect until equipped).
+    pub ranch_shield_stowed: bool,
     pub wave: u32,
     pub audio_muted: bool,
     pub player_scale: f32,
@@ -196,6 +199,8 @@ pub struct PlayerStats {
     pub game_beaten: bool,
     /// Cool River Star hat unlocked by riding the Ferris wheel for its full duration.
     pub has_ferris_hat: bool,
+    /// The hat is worn (Helmet slot) rather than stowed in the inventory bag.
+    pub ferris_hat_worn: bool,
     /// Active Cedar Rapids combat weapon (`0` = Lightsaber, `1` = Pistol, `2` = Shotgun, `3` = SMG).
     pub equipped_weapon: u8,
     /// Grenades held in Cedar Rapids (`[G]` to throw; regenerates over time).
@@ -234,6 +239,7 @@ impl Default for PlayerStats {
             dash_energy: 100.0,
             speed_boost_timer: 0.0,
             has_ranch_shield: false,
+            ranch_shield_stowed: false,
             wave: 1,
             audio_muted: false,
             player_scale: 0.55,
@@ -321,6 +327,7 @@ impl Default for PlayerStats {
             free_roam: false,
             game_beaten: false,
             has_ferris_hat: false,
+            ferris_hat_worn: true,
             equipped_weapon: 0,
             grenades: 5,
             grenade_regen_timer: 0.0,

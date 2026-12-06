@@ -601,7 +601,7 @@ fn update_pause_menu(
     held_q: Query<(&Interaction, &PauseButton)>,
     track_q: Query<&bevy::ui::RelativeCursorPosition, With<PauseVolumeTrack>>,
     overlay_q: Query<Entity, With<HelpOverlay>>,
-    mut next_state: SceneTransition,
+    (mut next_state, inventory): (SceneTransition, Res<crate::inventory::InventoryState>),
 ) {
     let now = real.elapsed_secs_f64();
     if !help.open {
@@ -623,6 +623,7 @@ fn update_pause_menu(
             || stats.club_modal_open
             || stats.craft_modal_open
             || stats.club_seated
+            || inventory.open
             || stats.casino_esc_grace
             || crate::audio::is_derek_tutorial_open()
             || crate::audio::is_craft_sync_modal_open()

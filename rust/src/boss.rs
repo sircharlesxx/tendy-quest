@@ -719,12 +719,21 @@ pub fn sync_ferris_cool_hat(
     rig_root_q: Query<&crate::net::CrewRigAnimRoot>,
     children_q: Query<&Children>,
     hat_q: Query<(), With<FerrisCoolHat>>,
-    mut old_hat_q: Query<&mut Visibility, With<StanVikingsHat>>,
+    mut old_hat_q: Query<&mut Visibility, (With<StanVikingsHat>, Without<FerrisCoolHat>)>,
+    mut cool_hat_vis_q: Query<&mut Visibility, (With<FerrisCoolHat>, Without<StanVikingsHat>)>,
     mut prop_q: Query<&mut Transform, With<FerrisHatPropeller>>,
 ) {
     let dt = time.delta_secs().min(0.05);
+    // Worn = earned and equipped in the inventory's Helmet slot.
+    let worn = stats.has_ferris_hat && stats.ferris_hat_worn;
+    for mut v in &mut cool_hat_vis_q {
+        let want = if worn { Visibility::Inherited } else { Visibility::Hidden };
+        if *v != want {
+            *v = want;
+        }
+    }
     for mut v in &mut old_hat_q {
-        let want = if stats.has_ferris_hat {
+        let want = if worn {
             Visibility::Hidden
         } else {
             Visibility::Inherited
@@ -733,7 +742,7 @@ pub fn sync_ferris_cool_hat(
             *v = want;
         }
     }
-    if !stats.has_ferris_hat {
+    if !worn {
         return;
     }
 
