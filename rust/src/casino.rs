@@ -1451,6 +1451,7 @@ pub(crate) enum TarotTrigger {
     BlackjackNatural,
     BlackjackDoubleWin,
     SweeneyJackpot,
+    BuffaloJackpot,
 }
 
 /// Hand-off between the casino games and `tarot.rs`: triggers raised this frame, and whether
@@ -1459,8 +1460,12 @@ pub(crate) enum TarotTrigger {
 pub(crate) struct CasinoTarotLink {
     pub(crate) queue: Vec<TarotTrigger>,
     pub(crate) sweeney_found: bool,
+    /// The Buffalo Stampede tarot card is found (stops its 1-in-20 boost).
+    pub(crate) buffalo_found: bool,
     /// Blackjack table the player is at (which Chillary to film).
     pub(crate) bj_table: usize,
+    /// Slot cabinet the player is at (where the jackpot party happens).
+    pub(crate) slot_cab: usize,
 }
 
 /// Hinge of the wooden stairwell door on the south wall (swung open by `casino_intro.rs`).
@@ -3421,6 +3426,7 @@ struct CasinoGameState {
     // Tarot quest hand-off (see `CasinoTarotLink`)
     tarot_queue: Vec<TarotTrigger>,
     sweeney_found: bool,
+    buffalo_found: bool,
     // Slots
     slot_theme: SlotTheme,
     slot_cab: usize,
@@ -3492,6 +3498,7 @@ impl Default for CasinoGameState {
             pk_hands: 0,
             tarot_queue: Vec::new(),
             sweeney_found: false,
+            buffalo_found: false,
             slot_theme: SlotTheme::Buffalo,
             slot_cab: 1,
             slot_bet: 10,
@@ -3828,6 +3835,14 @@ fn finish_slot_spin(stats: &mut PlayerStats, game: &mut CasinoGameState) {
         payout += bonus;
         msg = format!("SWEENEY'S JACKPOT! THREE BLONDES! +{} TW! {}", bonus, msg);
         game.tarot_queue.push(TarotTrigger::SweeneyJackpot);
+    }
+    let buffalo_jackpot = game.slot_theme == SlotTheme::Buffalo
+        && (0..3).all(|col| game.slot_grid[col][1] == BUFFALO_SYMBOL);
+    if buffalo_jackpot {
+        let bonus = game.slot_bet * SWEENEY_JACKPOT_BETS;
+        payout += bonus;
+        msg = format!("BUFFALO JACKPOT! +{} TW! {}", bonus, msg);
+        game.tarot_queue.push(TarotTrigger::BuffaloJackpot);
     }
     if mult > 1 && payout > 0 {
         msg = format!("[{}x FREE SPIN] {}", mult, msg);
@@ -4280,12 +4295,22 @@ fn start_slot_spin(stats: &mut PlayerStats, game: &mut CasinoGameState) {
             game.slot_stop[col] = (game.next_u64() % 12) as usize;
         }
     }
-    if game.slot_cab == SYDNEY_CAB && !game.sweeney_found && game.next_u64() % SWEENEY_JACKPOT_ODDS == 0 {
-        // Sweeney's Jackpot: line three blondes up across the centre
-        for col in 0..3 {
-            if !game.slot_held[col] {
-                if let Some(i) = slot_strip(game.slot_theme, col).iter().position(|&sym| sym == BLONDE_SYMBOL) {
-                    game.slot_stop[col] = i;
+    // Tarot jackpots (1 in 20 until their card is found): Sweeney's three blondes, or three
+    // Wild Buffalo across the centre on any Buffalo machine
+    let boost_symbol = if game.slot_cab == SYDNEY_CAB && !game.sweeney_found {
+        Some(BLONDE_SYMBOL)
+    } else if game.slot_theme == SlotTheme::Buffalo && !game.buffalo_found {
+        Some(BUFFALO_SYMBOL)
+    } else {
+        None
+    };
+    if let Some(sym) = boost_symbol {
+        if game.next_u64() % SWEENEY_JACKPOT_ODDS == 0 {
+            for col in 0..3 {
+                if !game.slot_held[col] {
+                    if let Some(i) = slot_strip(game.slot_theme, col).iter().position(|&s| s == sym) {
+                        game.slot_stop[col] = i;
+                    }
                 }
             }
         }
@@ -5503,6 +5528,8 @@ const SWEENEY_JACKPOT_ODDS: u64 = 20;
 const SWEENEY_JACKPOT_BETS: u32 = 50;
 /// The blonde lady symbol (Skye) on the Lucky Ladies reels.
 const BLONDE_SYMBOL: usize = 2;
+/// The Wild Buffalo symbol on the Buffalo Stampede reels.
+const BUFFALO_SYMBOL: usize = 0;
 const CARD_FLIGHT_SECS: f32 = 0.38;
 /// Table-local anchors (table faces +Z toward the player; Chillary stands at -Z).
 const BJ_SHOE_LOCAL: Vec3 = Vec3::new(-1.2, 1.46, -1.0);
@@ -6489,6 +6516,12 @@ fn sync_tarot_link(mut game: ResMut<CasinoGameState>, mut link: ResMut<CasinoTar
     }
     if game.sweeney_found != link.sweeney_found {
         game.sweeney_found = link.sweeney_found;
+    }
+    if game.buffalo_found != link.buffalo_found {
+        game.buffalo_found = link.buffalo_found;
+    }
+    if link.slot_cab != game.slot_cab {
+        link.slot_cab = game.slot_cab;
     }
     if link.bj_table != game.bj_table {
         link.bj_table = game.bj_table;

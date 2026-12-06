@@ -10,7 +10,10 @@
 //! - **Sydney's Sweeney Slot:** three blondes across the centre (Sweeney's Jackpot, boosted to
 //!   1 in 20 spins until found) wins The Star, with a jackpot party: coins from every machine,
 //!   strobing lights, a champagne waitress floating by, celebrating patrons and confetti.
-//! - The Devil, The Tower and The Moon exist in the catalog but aren't obtainable yet.
+//! - **Buffalo Stampede slots:** three Wild Buffalo across the centre (the Buffalo Jackpot, also
+//!   1 in 20 spins until found) wins The Tower, with the same jackpot party at that machine once
+//!   the buffalo stampede has run.
+//! - The Devil and The Moon exist in the catalog but aren't obtainable yet.
 //!
 //! The games raise `TarotTrigger`s through `casino::CasinoTarotLink`; this module turns new ones
 //! into `DiscoverItem` events and plays the scenes. While a scene runs,
@@ -62,6 +65,7 @@ const FOOL: usize = 1;
 const WHEEL: usize = 2;
 const EMPEROR: usize = 3;
 const STAR: usize = 4;
+const TOWER: usize = 6;
 
 const BILLARY_FIRST: &str = "I feel your pain... take this, for safe keeping.";
 const BILLARY_SECOND: &str =
@@ -74,6 +78,7 @@ const BILLARY_AFTER_SAX: &str = "You've done well to defeat my juicy saxophone. 
 const CHILLARY_FIRST: &str = "You little bastard, you'd do well to watch yourself. The eye is watching... take this.";
 const CHILLARY_SECOND: &str = "You've uncovered another tarot card. Beware the Buffalo Stampede... they hide a tarot card.";
 const SWEENEY_LINE: &str = "You found a tarot card in Sweeney's slot! Congratulations!!";
+const BUFFALO_LINE: &str = "You found a tarot card in the Buffalo Stampede! Congratulations!!";
 
 /// Billary's victory sax solo: walk out from behind the table, then dance while the solo plays.
 const SAX_WALK_SECS: f32 = 0.9;
@@ -92,12 +97,15 @@ pub fn billary_dancing() -> bool {
 /// Seconds after the winning hand before the scene starts (so the result is seen first).
 const START_DELAY: f32 = 1.4;
 const SWEENEY_SECS: f32 = 7.5;
+/// The Buffalo Jackpot also sets off the buffalo stampede; let it run before the party.
+const BUFFALO_START_DELAY: f32 = 6.0;
 
 #[derive(Clone, Copy)]
 enum Who {
     Billary,
     Chillary { table: usize },
-    Sweeney,
+    /// Jackpot party at a slot cabinet (Sweeney's or a Buffalo machine).
+    SlotParty { cab: usize },
 }
 
 #[derive(Clone, Copy)]
@@ -176,6 +184,7 @@ fn card_for(t: TarotTrigger) -> usize {
         TarotTrigger::BlackjackNatural => WHEEL,
         TarotTrigger::BlackjackDoubleWin => EMPEROR,
         TarotTrigger::SweeneyJackpot => STAR,
+        TarotTrigger::BuffaloJackpot => TOWER,
     }
 }
 
@@ -183,7 +192,7 @@ fn found(eq: &Equipment, scenes: &TarotScenes, card: usize) -> bool {
     scenes.awarded.contains(&card) || eq.has_discovered(TAROT_CARDS[card])
 }
 
-/// Test links: `?casino=1&tarot_scene=billary1|billary2|chillary1|chillary2|sweeney` plays that
+/// Test links: `?casino=1&tarot_scene=billary1|billary2|chillary1|chillary2|sweeney|buffalo` plays that
 /// hand-over scene a couple of seconds after the casino loads (no card is awarded).
 fn debug_tarot_scene_link(time: Res<Time<Real>>, mut scenes: ResMut<TarotScenes>, mut waited: Local<Option<f32>>) {
     let Some(w) = waited.as_mut() else {
@@ -203,7 +212,8 @@ fn debug_tarot_scene_link(time: Res<Time<Real>>, mut scenes: ResMut<TarotScenes>
         "billary2" => Scene { who: Who::Billary, card: FOOL, line: BILLARY_SECOND, intro: Some(STRAIGHT_UNCOVERED), sax: true },
         "chillary1" => Scene { who: Who::Chillary { table: 0 }, card: WHEEL, line: CHILLARY_FIRST, intro: None, sax: false },
         "chillary2" => Scene { who: Who::Chillary { table: 0 }, card: EMPEROR, line: CHILLARY_SECOND, intro: None, sax: false },
-        "sweeney" => Scene { who: Who::Sweeney, card: STAR, line: SWEENEY_LINE, intro: None, sax: false },
+        "sweeney" => Scene { who: Who::SlotParty { cab: SYDNEY_CAB }, card: STAR, line: SWEENEY_LINE, intro: None, sax: false },
+        "buffalo" => Scene { who: Who::SlotParty { cab: 1 }, card: TOWER, line: BUFFALO_LINE, intro: None, sax: false },
         _ => return,
     };
     scenes.delay = 0.0;
@@ -218,6 +228,7 @@ fn process_tarot_triggers(
     mut discover: EventWriter<DiscoverItem>,
 ) {
     link.sweeney_found = found(&eq, &scenes, STAR);
+    link.buffalo_found = found(&eq, &scenes, TOWER);
     if link.queue.is_empty() {
         return;
     }
@@ -251,19 +262,20 @@ fn process_tarot_triggers(
                 }
             }
             _ => Scene {
-                who: Who::Sweeney,
+                who: Who::SlotParty { cab: link.slot_cab },
                 card,
-                line: SWEENEY_LINE,
+                line: if card == TOWER { BUFFALO_LINE } else { SWEENEY_LINE },
                 intro: None,
                 sax: false,
             },
         };
         if scenes.queue.is_empty() && scenes.current.is_none() {
-            scenes.delay = START_DELAY;
+            scenes.delay = if card == TOWER { BUFFALO_START_DELAY } else { START_DELAY };
         }
         scenes.queue.push_back(scene);
     }
     link.sweeney_found = found(&eq, &scenes, STAR);
+    link.buffalo_found = found(&eq, &scenes, TOWER);
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity, clippy::too_many_lines)]
@@ -312,7 +324,7 @@ fn run_tarot_scene(
         let (speaker, voice, portrait) = match scene.who {
             Who::Billary => ("BILLARY CLINTON", "billary", Some(art.billary_portrait.clone())),
             Who::Chillary { .. } => ("CHILLARY CLINTON", "chillary", Some(art.chillary_portrait.clone())),
-            Who::Sweeney => ("NARRATOR", "narrator", None),
+            Who::SlotParty { .. } => ("NARRATOR", "narrator", None),
         };
         let spoken = match scene.intro {
             Some(intro) => format!("{} {}", intro, scene.line),
@@ -325,8 +337,8 @@ fn run_tarot_scene(
             virtual_time.pause();
             scenes.paused_game = true;
         }
-        if matches!(scene.who, Who::Sweeney) {
-            spawn_party(&mut commands, &mut meshes, &mut materials);
+        if let Who::SlotParty { cab } = scene.who {
+            spawn_party(&mut commands, &mut meshes, &mut materials, cab);
             play_sfx("slot_jackpot");
             play_sfx("coin_win");
         } else {
@@ -369,8 +381,8 @@ fn run_tarot_scene(
             let push = (t * 0.05).min(0.3);
             (head + rot * Vec3::new(0.35, 0.05, 1.9 - push), head - Vec3::Y * 0.08, 0.6)
         }
-        Who::Sweeney => {
-            let (cp, cr) = slot_cab_world(SYDNEY_CAB);
+        Who::SlotParty { cab } => {
+            let (cp, cr) = slot_cab_world(cab);
             let center = cp + cr * Vec3::new(0.0, 1.6, 2.0);
             let a = t * 0.45;
             (center + Vec3::new(a.cos() * 6.0, 2.2, a.sin() * 6.0), center, 0.8)
@@ -386,8 +398,8 @@ fn run_tarot_scene(
         }
     }
 
-    // ---- Sweeney jackpot party: coins erupt from every machine ----
-    if matches!(scene.who, Who::Sweeney) {
+    // ---- Slot jackpot party: coins erupt from every machine ----
+    if let Who::SlotParty { cab: party_cab } = scene.who {
         scenes.party_t += dt;
         if scenes.party_t >= 0.55 {
             scenes.party_t = 0.0;
@@ -399,7 +411,7 @@ fn run_tarot_scene(
             if (t as u32) % 2 == 0 {
                 play_sfx("coin_win");
             }
-            spawn_confetti(&mut commands, &mut meshes, &mut materials, seed);
+            spawn_confetti(&mut commands, &mut meshes, &mut materials, seed, party_cab);
         }
     }
 
@@ -409,7 +421,7 @@ fn run_tarot_scene(
     }
 
     let skipped = crate::skip::skipping();
-    let min_t = if matches!(scene.who, Who::Sweeney) { SWEENEY_SECS } else { 3.5 };
+    let min_t = if matches!(scene.who, Who::SlotParty { .. }) { SWEENEY_SECS } else { 3.5 };
     let line_done = (pt >= min_t && !is_voice_speaking()) || pt >= 14.0;
     if !skipped {
         match phase {
@@ -685,9 +697,9 @@ fn spawn_sax(commands: &mut Commands, root: Entity, meshes: &mut Assets<Mesh>, m
     });
 }
 
-/// Champagne waitress, three celebrating patrons and strobing party lights around Sweeney's slot.
-fn spawn_party(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>) {
-    let (cp, cr) = slot_cab_world(SYDNEY_CAB);
+/// Champagne waitress, three celebrating patrons and strobing party lights around slot `cab`.
+fn spawn_party(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, cab: usize) {
+    let (cp, cr) = slot_cab_world(cab);
     let front = cp + cr * Vec3::new(0.0, 0.0, 2.4);
     let tray_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.85, 0.85, 0.88),
@@ -761,8 +773,14 @@ fn spawn_party(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &m
     }
 }
 
-fn spawn_confetti(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, seed: u32) {
-    let (cp, cr) = slot_cab_world(SYDNEY_CAB);
+fn spawn_confetti(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    seed: u32,
+    cab: usize,
+) {
+    let (cp, cr) = slot_cab_world(cab);
     let base = cp + cr * Vec3::new(0.0, 5.5, 2.4);
     let mesh = meshes.add(Cuboid::new(0.08, 0.01, 0.05));
     let cols = [
