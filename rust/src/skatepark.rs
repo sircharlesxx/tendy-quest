@@ -72,7 +72,7 @@ pub fn in_bigpark(x: f32, z: f32, margin: f32) -> bool {
 }
 
 /// Lane cars on an avenue whose north stub the park absorbs U-turn around this point (z) instead
-/// of driving on into the park: x = -46 at its 5th St intersection, x = 0 inside Empire Citadel
+/// of driving on into the park: x = -46 at its 5th St intersection, x = 0 inside Alliant Tower
 /// (whose footprint already covers that avenue's 5th St intersection).
 pub fn bigpark_uturn_z(road_x: f32) -> Option<f32> {
     if (road_x + 46.0).abs() < 1.0 {
@@ -706,7 +706,7 @@ fn cut(iv: &mut Vec<(f32, f32)>, a: f32, b: f32) {
 /// low kerbs (0.25 / 0.3 m), ledges (0.45 / 0.6 m) and round rails (0.6 to 0.9 m), most faces split
 /// into two lines with a hop gap, some one long line. Lines are cut back from crew spots, scooter
 /// racks, pedestrian beats and the Pub 217 door, and kept `RUN_OUT` clear of trunks, buildings,
-/// the Ferris plaza, Empire Citadel and the parks. 3rd St SE (bike lanes, trees, the Gauntlet run)
+/// the Ferris plaza, Alliant Tower and the parks. 3rd St SE (bike lanes, trees, the Gauntlet run)
 /// and the stunt runs' road centres are never used.
 fn add_street_grinds(l: &mut Layout) {
     let mut soft: Vec<(Vec2, Vec2)> = Vec::new();

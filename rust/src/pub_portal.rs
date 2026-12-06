@@ -1,14 +1,13 @@
-//! Pub 217 attractive bartender (Maria), "ORDER 10 BEERS" prompt, and the 10-beers table
-//! & Women's Bathroom Magic Portal cutscene (`GameState::PubPortalCutscene`) that warps Stan,
-//! TJ, Nate, and Glenn into Level 3 (`GameState::CasinoPlay`).
+//! Pub 217 bartender (Maria), `ORDER 10 BEERS` / `ORDER 10 BEERS & CRAFT` prompts, cloaked sage
+//! warning sequence, rattling bathroom door, and the interactive A/B choice in
+//! `GameState::PubPortalCutscene`:
+//! - **A)** Give in and enter the glowing bathroom portal -> Level 5 (`GameState::CraftPlay`).
+//! - **B)** Follow the cloaked sage behind the bar and down into the 8-bit pixel-art spiral
+//!   stairwell (`crate::spiral_intro`) -> Level 3 (`GameState::CasinoPlay`).
 //!
-//! Why: gives the Casino a hilarious, memorable entrance straight out of Pub 217 while keeping
-//! the main city skyline uncluttered and giving `CasinoPlay` a dedicated full-room stage.
-//!
-//! Gameplay impact: talking to Maria behind the bar in Pub 217 (during CityPlay or Free Roam)
-//! and pressing "ORDER 10 BEERS" plays a voiced, skippable (`crate::skip`) cutscene where the 4
-//! guys drink 10 beers, debate TMNT movies, notice crowds vanishing into the women's restroom,
-//! and get pulled through a portal straight into Tendy Palace Casino (without affecting story gates).
+//! Why: gives both post-pub destinations (the Casino and Voxel Craft World) a memorable,
+//! voiced, skippable (`crate::skip`) entrance straight out of Pub 217 without cluttering the
+//! downtown street grid, while supporting whole-squad Casino warps when connected online.
 
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 

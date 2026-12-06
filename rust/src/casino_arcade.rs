@@ -347,14 +347,14 @@ struct CoasterTrippyOrb {
 }
 
 /// Closed 22-waypoint Catmull-Rom coaster spline bursting out of the casino skylight
-/// over nighttime Cedar Rapids (Downtown towers, Empire Citadel, Cedar River bridges),
+/// over nighttime Cedar Rapids (Downtown towers, Alliant Tower, Cedar River bridges),
 /// with a Giant 360° Vertical Loop, 720° Double Corkscrew Barrel Roll, and 2001 Stargate Tunnel!
 const COASTER_WAYPOINTS: [(Vec3, f32); 22] = [
     // Launch inside top of Casino -> burst up through the skylight!
     (Vec3::new(12.0, 9.5, 11.0), 0.10),
     (Vec3::new(2.0, 12.0, 2.0), 0.25),
     (Vec3::new(-10.0, 22.0, -18.0), 0.35),
-    // Swoop past Empire Citadel Tower & Downtown Cedar Rapids
+    // Swoop past Alliant Tower & Downtown Cedar Rapids
     (Vec3::new(16.0, 34.0, -48.0), -0.30),
     (Vec3::new(0.0, 26.0, -82.0), 0.45),
     (Vec3::new(-44.0, 22.0, -76.0), 0.35),
@@ -1500,7 +1500,7 @@ fn spawn_casino_arcade_machines(
         }
     }
 
-    // Iconic Tiered Empire Citadel Tower (0, -82) & Quaker Oats Twin Silos (-46, -74)
+    // Iconic Tiered Alliant Tower (0, -82) & Quaker Oats Twin Silos (-46, -74)
     for (ty, tw, th) in [(16.0_f32, 20.0_f32, 32.0_f32), (39.0, 14.0, 16.0), (52.0, 8.0, 12.0)] {
         commands.spawn((
             LevelEntity,

@@ -1,13 +1,15 @@
 //! Full-game co-op multiplayer (`NetPlugin`).
 //!
-//! Why: Automatically pairs up to 4 browsers in a zero-server WebRTC DataChannel mesh from boot,
-//! keeping the same shard across Level 1 (Apartment, everyone as Stan), Mom's Fight (integer-scaled
-//! HP), Cedar Rapids (5-character select: Stan, Nate, Glenn, TJ, Derek), Pub 217 / Tendy Palace
-//! Casino (optional squad teleport on `ORDER 10 BEERS`), and Lexie's Turn-Based RPG Showdown.
+//! Why: Automatically pairs up to 5 browsers in a zero-server WebRTC DataChannel mesh + P2P voice
+//! chat from boot, keeping the same shard across Level 1 (Apartment, everyone as Stan), Mom's Fight
+//! (integer-scaled HP), Cedar Rapids (5-character select: Stan, Nate, Glenn, TJ, Derek), Tendy
+//! Palace Casino, Velvet Disco Club (squad warps & Narcan rescues), Lexie's 5-Hero RPG Showdown,
+//! and Level 5 Voxel Craft World (live `EVENT_CRAFT_VOXEL` replication + `[Y]` save sync).
 //!
-//! Scene isolation: `T_META` and `T_STATE` carry `scene_id` (`0 = menu/cutscene/legacy`, `1 = Level 1`,
-//! `2 = MomBoss`, `3 = CityPlay`, `4 = CasinoPlay`). Keeping `0` reserved for menus/legacy builds
-//! prevents peers in other levels or older cached clients from appearing as floating avatars.
+//! Scene isolation: `T_META` and `T_STATE` carry `scene_id` (`0 = menu/cutscene/legacy`, `1 = Playing`,
+//! `2 = BossFight`, `3 = CityPlay`, `4 = CasinoPlay`, `5 = ClubPlay`, `6 = LexieBattle`,
+//! `7 = CraftPlay`), using origin-relative coordinates for `4`, `5`, and `7` so peers in other
+//! scenes or older cached builds never spawn floating ghost avatars.
 
 use std::collections::VecDeque;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
@@ -33,7 +35,7 @@ const SNAP_DIST: f32 = 10.0;
 /// No message from a peer for this long removes its avatar.
 const PEER_TIMEOUT_MS: f64 = 12000.0;
 const MAX_SAMPLES: usize = 24;
-/// Up to 5 remotes for legacy tabs/rtc; distributed P2P mesh caps at 3 remotes (4-player crew).
+/// Up to 5 remotes for legacy tabs/rtc; distributed P2P mesh caps at 4 remotes (5-player squad).
 const MAX_REMOTES: usize = 5;
 /// Header and record widths returned by `tendyNet.drain()` (keep in sync with rust/index.html).
 const HEADER_W: usize = 7;
@@ -550,7 +552,7 @@ impl NetState {
     }
 }
 
-/// Remote avatar root; `slot` picks overflow tint for >4-player local tab tests.
+/// Remote avatar root; `slot` picks overflow tint for >5-player local tab tests.
 #[derive(Component)]
 pub struct RemoteAvatar {
     slot: u8,
@@ -581,7 +583,7 @@ struct RemoteParts {
     base_head: Vec3,
 }
 
-/// Everything this module spawns (3D proxies, crew swaps, and UI), cleaned up on CityPlay exit.
+/// Everything this module spawns (3D proxies, crew swaps, and UI), cleaned up on playable-scene exit.
 #[derive(Component)]
 struct NetEntity;
 
@@ -605,7 +607,7 @@ fn net_init(mut net: ResMut<NetState>) {
 
 /// Maps `GameState` to a wire `scene_id`.
 /// `0` is intentionally reserved for menus/cutscenes/legacy builds so un-tagged packets never match
-/// an active 3D level (`1..=4`).
+/// an active 3D level (`1..=7`).
 fn scene_id_for_state(state: &GameState) -> u8 {
     match state {
         GameState::Playing => 1,
@@ -1002,7 +1004,7 @@ fn despawn_remote(commands: &mut Commands, r: &Remote) {
 }
 
 /// Rename remote Stan's `Hero*` parts to `Mp*` so local cosmetic lookups never match remotes.
-/// Real Stan keeps his native plaid look in normal 4-player squads; slots > 4 add slot tinting.
+/// Real Stan keeps his native plaid look in normal 5-player squads; slots > 5 add slot tinting.
 fn on_remote_scene_ready(
     trigger: Trigger<SceneInstanceReady>,
     mut commands: Commands,

@@ -18,6 +18,9 @@
 //!   camera sits inside the gondola looking out over the city (free look; zoom out for a chase
 //!   view of the gondola). "HOP OFF" lets him out the next time his gondola reaches the dais (the
 //!   wheel speeds up to bring it down). He steps back onto the dais facing out and play resumes.
+//! * Reward: completing a full 2-lap ride discovers the `Viking Pillow Helmet` (`AC +1`) and
+//!   `Viking Blanket Cape` (`AC +1`) inventory items (`crate::inventory::DiscoverItem`) and
+//!   awards Tendy Wendies (`+25 TW` first ride, `+10 TW` repeat; the old propeller hat is retired).
 //! * While riding (`PlayerStats::riding_wheel`): movement, attacks, phone, vehicles and the other
 //!   interactions are off, the hero is untouchable (invulnerability kept topped up, Lexie holds
 //!   her garlic and stops walking), recruited crew wait by the plaza ([`crew_wait_anchor`]), and

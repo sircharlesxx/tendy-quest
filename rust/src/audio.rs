@@ -1,9 +1,11 @@
-//! Browser JS bridge (`window.tendyAudio`, `window.tendyInput`, `window.tendySave`, `window.tendyTelemetry`).
+//! Browser JS bridge (`window.tendyAudio`, `window.tendyInput`, `window.tendySave`,
+//! `window.tendyTelemetry`, `window.tendyNet`, `window.tendyTutorialVideo`, `window.tendyCraftSync`).
 //!
-//! Audio, Web Speech TTS, mobile touch, W3C Gamepad polling, and `localStorage` checkpoints live
-//! in `rust/index.html` rather than Bevy plugins so WebAudio unlocks reliably on the first
-//! click/tap/button press and HTML overlays (Uzumaki spirals, touch controls) stay crisp at native
-//! browser DPI. Non-`wasm32` targets use no-op stubs below so native `cargo check` compiles cleanly.
+//! WebAudio music/SFX (including Start Menu & 8-bit chiptune scores), 14-character Web Speech TTS
+//! profiles (including `"sage"`), touch controls, W3C Gamepad polling, Craft World / Inventory
+//! `localStorage` persistence (`tendy_craft_world_v1`, `tendy_inventory_v1`), and HTML modals live
+//! in `rust/index.html` so audio unlocks on first input and overlays render at native browser DPI.
+//! Non-`wasm32` targets use no-op stubs below so native `cargo check` compiles cleanly.
 
 #[cfg(target_arch = "wasm32")]
 mod imp {

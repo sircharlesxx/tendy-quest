@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 
-/// Top-level state machine separating Level 1 (Apartment), Level 2 (Cedar Rapids / Pub 217),
-/// boss fights, and isolated cutscene stages.
+/// Top-level state machine separating Levels 1–5 (Apartment, Cedar Rapids / Pub 217, Tendy
+/// Palace Casino, Velvet Disco Club, Voxel Craft World), boss fights, and isolated cutscene stages.
 ///
 /// Cutscenes intentionally live in their own states rather than pausing `Playing`/`CityPlay`
 /// so each cutscene can hijack `Camera3d` cleanly and despawn its own `Entity` marker on exit
@@ -196,11 +196,12 @@ pub struct PlayerStats {
     /// `ui::save_game_checkpoint`). Survives restarts so a later save never drops the win.
     pub game_beaten: bool,
     /// The full River Star Ferris wheel ride has been completed (first-time reward given). The
-    /// propeller hat it used to unlock is retired; the ride now discovers the Viking Pillow Helmet.
+    /// propeller hat it used to unlock is retired; finishing a full ride now discovers both the
+    /// Viking Pillow Helmet and Viking Blanket Cape inventory items (`items.json`).
     pub has_ferris_hat: bool,
     /// Active Cedar Rapids combat weapon (`0` = Lightsaber, `1` = Pistol, `2` = Shotgun, `3` = SMG).
     pub equipped_weapon: u8,
-    /// Grenades held in Cedar Rapids (`[G]` to throw; regenerates over time).
+    /// Grenades held in Cedar Rapids (`[G]` to throw; unlocked after defeating Lexie or in Free Mode via `grenades_unlocked()`).
     pub grenades: u32,
     pub grenade_regen_timer: f32,
     /// Restores Stan inside Pub 217 after `StanCrashoutCutscene`.

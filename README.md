@@ -20,10 +20,13 @@
 
 ## Welcome to Tendy Quest! (Eat Tendies, Grow Into a Kaiju)
 
-Start shrunk down to miniature **17cm Tiny Toy** size (`0.55` scale) right next to a stack of pancakes on the **Breakfast Island** of a **1,200 sq ft Open-Concept Apartment**. As **the Plaid Hero**, you've got cozy red-and-black buffalo plaid pajamas, springy **Double-Jumps**, a speedy **Belly Dash**, and a two-part adventure:
+Launch straight into the **Pub 217 Start Menu** — featuring synthesized lounge music, live 3D close-ups of the crew, and Stan dancing in his red-and-black buffalo plaid onesie — then choose **`START QUEST`** or **`START FREE ROAM [F]`** across a five-part adventure:
 
-1. **Level 1 (The Apartment):** Eat all **12 Golden Tendies** to grow from **17cm** to **180cm Full Adult Size** (`6.0` scale), bowl over grumpy veggies, and swing open the **Giant Refrigerator**!
-2. **Level 2 (Cedar Rapids & the Local Pub):** Step outside into **Cedar Rapids** with **20 Hearts**, recruit your crew of **four friends** through dramatic anime/kung-fu cutscenes and share a smoke break with **the scooter vendor** (the city tendies stay locked until all five are done), tear up **3 Electric Scooter Stunt Circuits**, collect **50 City Tendies** to grow into a **6500cm Skyscraper Kaiju**, and smash **the Giant Pickled Garlic boss**!
+1. **Level 1 (The Apartment):** Shrink down to miniature **17cm Tiny Toy** size (`0.55` scale) next to pancakes on the **Breakfast Island** of a **1,200 sq ft Open-Concept Apartment**. Eat all **12 Golden Tendies** to grow to **180cm Full Adult Size** (`6.0` scale), bowl over grumpy veggies, yank open the **Giant Refrigerator**, and duel Mom with a lightsaber!
+2. **Level 2 (Cedar Rapids & Pub 217):** Step out into **Cedar Rapids** with **20 Hearts**, recruit your crew through dramatic cutscenes, gather **50 City Tendies** to become a **6500cm Skyscraper Kaiju**, wield guns & grenades, gear up via the **`[I]` Inventory Screen**, ride the **River Star Ferris Wheel** & **Greene Square Skate Park**, and fight **Giant Lexie** in a **Turn-Based 5-Hero RPG Showdown** around **Alliant Tower**!
+3. **Level 3 (Tendy Palace Casino & 3D Physics Arcade):** Follow the **cloaked sage** from Pub 217 down an **8-bit pixel-art spiral stairwell** into the spacious **Tendy Palace Casino** — featuring Blackjack, **Buffalo Stampede** & **Lucky Ladies** slots, plus **4 third-person 3D physics arcade machines**, a live Jazz Band, and the **Stargate Coaster**.
+4. **Level 4 (Velvet Disco Club):** Ride the Willy Wonka + *2001* Stargate coaster into a mirror-floored disco club with VIP rooms, Tendy Wendies dances, and high-stakes squad emergencies.
+5. **Level 5 (Black Hole Voxel Craft World):** Succumb to the rattling Pub 217 bathroom portal (or choose `ORDER 10 BEERS & CRAFT`) to rebuild Cedar Rapids block-by-block with Valheim-inspired quick-build stamps, Derek's tutorial video, automatic browser saving, and live **`[Y]` Squad Save Sync**.
 
 <table>
   <tr>
@@ -33,7 +36,7 @@ Start shrunk down to miniature **17cm Tiny Toy** size (`0.55` scale) right next 
         <li><strong>Hunt 12 Golden Tendies Across 1,200 Sq Ft:</strong> Leap around the South Breakfast Island, bound down to the hardwood floor, weave through the Living Room and Dining Area, and climb up the North Kitchen Countertop (<code>+150 pts</code> per tendy, plus a <code>+1,000 pts</code> Big Boy bonus at <code>12/12</code>).</li>
         <li><strong>Grow From Little Guy to 180cm Big Boy:</strong> Level up from <strong>Tiny Toy</strong> (<code>0–3</code> Tendies) &rarr; <strong>Counter Climber</strong> (<code>4–7</code>) &rarr; <strong>Kid Size</strong> (<code>8–11</code>) &rarr; <strong>180cm Big Boy</strong> (<code>12/12</code>).</li>
         <li><strong>Turn the Tables on Veggies:</strong> Past <code>2.2</code> scale, the hero shrugs off sticky Kale Slime puddles and bowls Broccoli Brutes &amp; Carrot Lancers across the room on contact (<code>+250 pts</code>)!</li>
-        <li><strong>Open the Giant Refrigerator:</strong> At full <strong>180cm</strong> height, walk up to the towering fridge on the north wall and yank its door wide open (<code>+5,000 pts</code>) to head out to Cedar Rapids!</li>
+        <li><strong>Open the Giant Refrigerator:</strong> At full <strong>180cm</strong> height, walk up to the towering fridge on the north wall and yank its door wide open (<code>+5,000 pts</code>) to unlock Mom's fight and head out to Cedar Rapids!</li>
         <li><strong>Navigate Apartment Clutter &amp; 3 Veggie Waves:</strong> Hop over scattered <strong>Ricos Nacho Cheese Cups</strong>, wireless <strong>Game Controllers</strong>, and floor <strong>Headphones</strong> while veggie waves spawn every 16 seconds.</li>
       </ul>
     </td>
@@ -56,26 +59,86 @@ Start shrunk down to miniature **17cm Tiny Toy** size (`0.55` scale) right next 
 
 ---
 
-## Level 2: Cedar Rapids, the Local Pub & The Kaiju Showdown
+## Level 2: Cedar Rapids, Pub 217 & The Kaiju Showdown
 
 <p align="center">
-  <img src="assets/readme/city_preview.png" alt="Cedar Rapids & Local Pub City Adventure" width="100%" />
+  <img src="assets/readme/city_preview.png" alt="Cedar Rapids & Pub 217 City Adventure" width="100%" />
 </p>
 
-Once you conquer the Giant Refrigerator, the hero heads out into **Cedar Rapids** (`20 Hearts`), reunites the crew at **the local pub**, gathers **50 City Tendies**, hits scooter stunts, and takes down **the Giant Pickled Garlic boss**:
+Once you conquer the Giant Refrigerator and defeat Mom, the hero heads out into **Cedar Rapids** (`20 Hearts`), reunites the crew at **Pub 217**, gathers **50 City Tendies**, hits scooter & car stunts, gears up, and takes down **Giant Lexie** at **Alliant Tower**:
 
-- **Crew First:** The city tendies stay dimmed and locked until the hero has found and recruited **all four crew members**, who are scattered around Cedar Rapids (each waits on a sidewalk somewhere in town, at a new random spot every time the city is built), and shared a smoke break with **the scooter vendor** in **the local pub**, which stands on its own block with its door facing the avenue. The radar doesn't give the crew away: when the hero gets within about 35 m of one, they call out to him (a hint, a chime, and a spoken line), a small green marker floats over their head, and from then on a pulsing green dot shows them on the radar. The pub keeps an amber radar marker until the smoke break with the scooter vendor, and the HUD objective lists who is still missing. Until then the garlic boss is only warming up: her garlic stings but can't take the hero below 10 hearts. Once all five are done the tendies light up, the hero starts growing, and the real fight begins. The pub keeps its size, so a grown hero simply towers over it.
+- **Crew First:** City tendies stay dimmed and locked until the hero finds and recruits **all four crew members** (**TJ, Derek, Nate, Glenn** — each waiting on a Cedar Rapids sidewalk at a new random spot each run) and shares a smoke break with **Mike** in **Pub 217**. Within ~35 m, a crew member calls out, reveals a green overhead marker, and lights up on the radar. Until all five are recruited, Lexie is only warming up (unable to drop you below 10 hearts); once all five are done, the 50 tendies light up and full growth begins.
+- **Skippable Cutscenes & Character Voices:** Hold `Enter`, gamepad `Start`, or the touch **SKIP** button to fast-forward any cutscene cleanly to its outcome. Every character speaks with a distinct synthesized Web Speech voice profile.
+- **Inventory & Equipment Screen (`[I]`):** Press **`I`** during gameplay (outside cutscenes/other menus) to pause and inspect **7 equipment slots** (`Helmet`, `Cape`, `Weapon Hand`, `Off Hand`, `Chest`, `Legs`, `Boots`), the active weapon stat card, and your **Bag**.
+  - Defined in the build-time JSON catalog [`assets/data/items.json`](assets/data/items.json) (`crate::items` / `crate::inventory`): **Buffalo Plaid Onesie** (`AC +1`, starts equipped in `chest`), **Viking Pillow Helmet** (`AC +1`) & **Viking Blanket Cape** (`AC +1`) awarded on a full River Star Ferris ride, plus counted inventory entries for **Grenade**, **Estus Flask**, **Tendy Wendies**, and **License**. (**Ranch Shield** remains a combat status pickup rather than an inventory item.)
+  - Unknown items start masked as **`??? (undiscovered)`** until unlocked in-game (via `DiscoverItem` events, `discovered_by_default`, or test links such as `?city=1&discover=viking_pillow_helmet,viking_cape`). Empty equip slots auto-fill on pickup; discovered items and equipped slots persist in browser storage (`tendy_inventory_v1`).
+  - Each equipped piece adds to your **ARMOR CLASS (`AC`)** readout in the inventory header (currently display-only). See [`dev_docs/inventory.md`](dev_docs/inventory.md) and the [`.claude/skills/add-inventory-item/SKILL.md`](.claude/skills/add-inventory-item/SKILL.md) skill for adding or editing items.
+- **City Arsenal, Grenades & Destructible Streets (`weapons.rs`):** Weapon stats and Lexie combat multipliers come directly from [`assets/data/items.json`](assets/data/items.json): switch between **Lightsaber** (`[1]`, melee/block/parry, the only blade that can finish Lexie), **9mm Pistol** (`[2]`), **Tendy Shotgun** (`[3]`, 6-pellet spread), and **SMG** (`[4]` / `C` cycle). **Grenades (`G`)** — unlocked after defeating Lexie or in Free Mode — lob explosive blasts that chain-detonate traffic cars, shatter storefront & Pub 217 windows, and launch street props.
+- **Hero Ragdoll Physics (`ragdoll.rs`):** Car collisions, failed stunt-ramp landings, and head-on scooter wall crashes at human scale trigger a live Verlet stick-body tumble before Stan scrambles back to his feet.
+- **Beer Tower (Pub 217):** Drink from the glowing amber beer tower in the back corner (`F` / `E`, gamepad `X`, or tap) for **`+3` hearts** and up to **45 s** of rolling drunk camera sway and drift.
+- **Driver's License & Drivable Cars:** Grab the kerbsidely spawned **driver's license** card (pulsing blue radar beacon after first refusal) to commandeer Cedar Rapids traffic or the parked car (`F` / `E`). Cars now also launch off skate park transitions and stunt ramps!
+- **The RIVER STAR Ferris Wheel (`ferris.rs`):** Ride the 44 m riverfront observation wheel for two scenic 48 s laps (`F` / `E` on the boarding dais; scroll to switch between inside-gondola and chase cameras; `F` / `E` to step off at the bottom). Completing a full ride discovers the **Viking Pillow Helmet (`AC +1`)** and **Viking Blanket Cape (`AC +1`)** and awards **`+25 TW`** (`+10 TW` on repeat rides; the older propeller hat reward has been retired).
+- **Electric Scooter, 3 Stunt Circuits & Greene Square Skate Park:** Unlock your **Veo** scooter (`P`), carve **3 Stunt Circuits**, and hit **Greene Square Skate Plaza** + the south transition lot — pump the 3.4 m **half pipe**, air the **jump box**, lock onto **rails & ledges to grind** (`Space`), and chain **backflips**, **tailwhips (`Space` tap)**, and **spins (`A` / `D`)**.
+- **Cedar Rapids & Pub 217 City Events (`city_events.rs`):** Take **BooberEats** hot-food delivery shifts from Pub 217 to NPCs for `TW`, race to defuse city-wide **Lead Bombs** with your squad before detonation, survive **Pub 217 Code Brown** sprints, or trigger the dramatic **Stan Crashout Cutscene** at the bar.
+- **Skyscraper Kaiju Finale & Turn-Based 5-Hero RPG Showdown (`lexie_battle.rs`):** At `50/50` City Tendies (`6500cm`), engaging **Giant Lexie** launches a **Turn-Based 5-Hero RPG Battle** (test link `?lexie_battle=1`) with **Stan**, **Glenn**, **Nate**, **Derek**, and **TJ** against a 156 BPM symphonic JRPG boss theme, culminating in a *The Thing*-inspired meltdown overlooking Cedar Rapids at dusk, **Alliant Tower**, the Cedar River bridges, and the burning Quaker Oats mill.
 
-- **Recruitable Crew & Dramatic Cutscenes (Full Story, Skippable):** Hold `Enter`, gamepad `Start`, or the touch **SKIP** button for a moment to skip any cutscene; you land exactly where watching it out would leave you. Every character speaks with their own browser voice, pitch, and pace.
-  - **The Crew:** A crew of four friends, each recruited through their own dramatic cutscene (heated arguments, a kung-fu duel, and a high-speed **DBZ-style** city teleportation & building-destruction fight among them), who then join and follow the hero and team up to wreck the final boss!
-- **Beer Tower (the Pub):** The beer tower in the back corner of the pub glows amber from the start. Walk up at normal size and press `F` / `E` (gamepad `X`, or tap the **DRINK A BEER** button) to drink: **+3 hearts**, but the hero is **drunk for 20 s** (more beers add time, up to 45 s; one beer every 4 s). A drunk hero gets a slow, rolling camera sway (different from the scooter vendor's smoke-break high), a `DRUNK` timer on the HUD, and a wandering drift when walking or steering the scooter.
-- **Driver's License & Cars:** No car can be driven until the hero finds the **driver's license** card hidden at a random kerbside spot each run (a spinning card with a blue beacon; walk into it). Until then every car, including the one random **parked car** with its **DRIVE** prompt, answers "Sorry, you don't have a license", and after the first refusal the radar shows the card with a pulsing blue marker. With the license the traffic cars can be hijacked with `F` / `E` as before, and the parked car drives like any of them (leave it anywhere and it stays parked there). The license is saved in the checkpoint, kept on retries, and carries into free roam.
-- **The RIVER STAR Ferris Wheel:** A 44 m observation wheel turns slowly on a boardwalk pier in the river corner of the city (the lilac ring on the radar), lit with rows of bulbs after dark. At normal size, climb onto its boarding platform and press `F` / `E` (gamepad `X`, or tap the **RIDE THE WHEEL** button): the next gondola comes down, the hero steps in and rides two laps (about 48 s each) with the camera inside the gondola looking out over the city. Look around freely, scroll or pinch out for an outside view of the gondola, and press `F` / `E` again to hop off when the gondola is next back at the platform. While riding, the hero can't be hurt and the crew wait by the pier.
-- **Electric Scooter & 3 Stunt Circuits:** Unlock your **Veo** scooter via the phone (`P`), ride freely across the city, and hit **3 Stunt Circuits** packed with launch ramps, boost pads, glowing boost rings, and mid-air backflips.
-- **Skate Park:** Greene Square is now a concrete skate plaza, and the lot across the street to its south holds the transition section, joined by a painted crossing. Ride the 3.4 m **half pipe** (speed turns into height, holding forward on the way down a wall pumps, and the coping pops you into vert air and back down the wall), launch off the two-way **jump box** in the middle of the square, and jump onto the **rails and ledges** (a flat rail, a kinked rail, a hubba ledge, a manual pad, a bench ledge, a long rail with its own kicker, even the coping) to **grind**: the scooter locks on and slides with sparks, steering keeps your balance, and jump gets you off. In the air hold jump to **backflip**, tap it for a **tailwhip**, and steer to **spin**. Airs, grinds and flips chain into the stunt combo (the same trick twice in a row earns less), and the neon sign over the half pipe shows the best line. In the park the scooter tops out at park speed unless a stunt-circuit boost is running, and on foot the hero can walk and climb around the pieces. Test link: `?free_roam=1`, the park is on the radar's pink squares.
-- **Skyscraper Kaiju Finale, Turn-Based 5-Hero RPG Lexie Showdown & Cedar Rapids Dusk Meltdown Ending:** Grow up to **6500cm** (`50/50` City Tendies) and engage **Giant Lexie** to launch into a full **Turn-Based 5-Hero RPG Battle** (`GameState::LexieBattle`, test link `?lexie_battle=1`) set to a 156 BPM symphonic JRPG final-boss theme! All five heroes—**Stan** (*ESXi Restore* + *The Cycle* Sonic spin-dash & 4-hour nap), **Glenn** (*Power Punch* + *Powerbomb*), **Nate** (*Lazy Eye Stun* + *Gum Bubble Pop*), **Derek** (*Elbow Sweat* + *Kamehameha*), and **TJ** (*Broken Ankle Complain Stun* + *Spirit Bomb* asking Cedar Rapids for all the world's golden tendies)—battle alongside rhythmic RPG idle sway and damage recoil reactions. Defeating Lexie triggers the John Carpenter's *The Thing*-style practical-effects meltdown where she splits open and melts into steaming brine before **the hero and all four pub crew members**, framed against a full **Cedar Rapids dusk cityscape** (illuminated downtown skyline towers, the Cedar River bridge, and a distant burning Quaker Oats industrial mill on the horizon).
-- **Tendy Palace Casino Level & Persistent Tendy Wendies (`TW`):** Step up to **Maria** the bartender inside **Pub 217** and press **`ORDER 10 BEERS`** (`Space` / tap) to trigger an animated hangout cutscene (when squadmates are connected in your shard, you can choose **Teleport Everyone** to bring the whole squad through the portal or **Go Alone**)—after debating classic movies (including *Teenage Mutant Ninja Turtles*) around the table while girls casually head into the women's restroom in the background, the boys peer around the beer tower investigating the restroom door just before a magic portal blows open and pulls the crew straight into the dedicated **Tendy Palace Casino** level! Inside the grand hall you can hit the central **Blackjack Table** (6-deck shoe, `Deal`, `Hit`, `Stand`, `Double`, 3:2 natural payouts, **Lucky Pairs** & **5-Card Charlie** bonuses, **VIP tiers & session stats**, and dynamic table-level, macro reveal, and win pull-back camera angles), spin two banks of 5-payline 3D **Slot Machines**—**Buffalo Stampede** (Wild Buffalo 2x combos & 30x Stampede jackpots) and **Lucky Ladies** (custom illustrated pin-up portrait reels & cabinets)—featuring **Hold** reels, a **Free Spins** meter, volumetric 3D paylines, and an anticipation camera, visit the **Cashier** (with a free `+25 TW` stipend whenever your balance drops below `25 TW`), or walk through the South **Pub 217 Return Portal** back into Cedar Rapids. All wagers use **Tendy Wendies (`TW`)**, earned from Golden Tendies (`+2 TW` in the apartment, `+5 TW` in Cedar Rapids, `+100 TW` for defeating the final boss) and persisted in `localStorage` across sessions and future features.
-- **Free Mode & Post-Game Free Roam:** Defeating the final boss unlocks and persists post-game **Free Mode** immediately upon victory (`Continue` on the victory screen, or reload later), AND **`FREE MODE [F]`** on the Start Menu lets you jump straight into Cedar Rapids anytime without overwriting an unfinished story checkpoint (normal 180cm size, no boss, scooter unlocked for stunt circuits & skate park, score-only city tendies). Test link: `?free_roam=1`.
+---
+
+## Pub 217 Secret Cutscenes & Levels 3–5
+
+<table>
+  <tr>
+    <td valign="top">
+      <h3>Cloaked Sage, A/B Choice &amp; the 8-Bit Stairwell</h3>
+      <p>Step up to <strong>Maria</strong> behind the bar in <strong>Pub 217</strong> and choose:</p>
+      <ul>
+        <li><strong><code>ORDER 10 BEERS</code>:</strong> The hangout around the beer tower is interrupted when a mysterious <strong>cloaked sage</strong> steals a Miller Lite, delivers a dire warning (new <code>"sage"</code> voice profile), smashes the bottle, and vanishes down hidden cellar steps behind the bar. Moments later, the glowing women's bathroom door rattles violently and presents an interactive choice:
+          <ul>
+            <li><strong><code>[A]</code> Enter the Portal:</strong> Give in and get pulled straight into <strong>Level 5: Voxel Craft World</strong>.</li>
+            <li><strong><code>[B]</code> Follow the Cloaked Figure:</strong> Descend behind the bar into a hand-rendered <strong>8-bit pixel-art spiral stairwell</strong> (<code>spiral_intro.rs</code>) featuring Stan's flickering lantern lighting <strong>TJ, Nate, Glenn, and Derek</strong> along mossy gold-brick steps, NES typewriter narration, and an 8-bit chiptune score before emerging into <strong>Level 3: Tendy Palace Casino</strong>.</li>
+          </ul>
+        </li>
+        <li><strong><code>ORDER 10 BEERS &amp; CRAFT</code>:</strong> Triggers the post-Lexie <em>Odyssey</em> format debate while 10,000 women overflow the restroom and collapse the city into a black hole, sending the boys straight into <strong>Level 5: Voxel Craft World</strong>.</li>
+      </ul>
+      <p>When online squadmates are connected in Pub 217, <code>ORDER 10 BEERS</code> also offers <strong>Teleport Everyone</strong> vs <strong>Go Alone</strong>.</p>
+    </td>
+    <td width="300" align="center" valign="middle">
+      <img src="assets/readme/stairwell.gif" alt="8-bit spiral stairwell cutscene with Stan holding a flickering lantern alongside TJ, Nate, Glenn, and Derek" width="288" />
+      <br/>
+      <sub><em>8-bit stairwell descent to Tendy Palace Casino (<code>[B]</code> route)</em></sub>
+    </td>
+  </tr>
+</table>
+
+### Level 3: Tendy Palace Casino & 3D Physics Arcade (`?casino=1`)
+
+- **Blackjack & Slot Banks (`casino.rs`):** Sit down at the central 6-deck **Blackjack** table (`Deal`, `Hit`, `Stand`, `Double`, **Lucky Pairs**, **5-Card Charlie**, VIP stats, and dynamic reveal cameras) or spin **Buffalo Stampede** and **Lucky Ladies** 5-payline 3D slots with **Hold** reels and **Free Spins**.
+- **Third-Person 3D Physics Arcade Wing (`casino_arcade.rs`):** Zero popups — walk straight up and play **Tendy Coin Pusher** (`70+` sliding coins & bonus bars), **Tendy Claw Machine** (gantry & 3-prong grabber), **Plinko Tower** (7-row pegboard), and **Skeeball Alley**, or tip the live **Jazz Band** (`5 TW`) for a brass solo.
+- **Persistent `Tendy Wendies (TW)` & Stipend:** Earned across levels (`+2 TW` per apartment tendy, `+5 TW` per city tendy, `+25 TW` first Ferris ride, `+100 TW` beating Lexie, plus BooberEats & Casino wins) and stored in `localStorage` (`tendy_wendies_v1`). The **Cashier** refills any balance under `25 TW` with a free `+25 TW` stipend, and the South Portal returns you to **Pub 217**.
+
+### Level 4: Velvet Disco Club (`?coaster_cutscene=1` / `?club=1`)
+
+- **Willy Wonka + *2001* Stargate Coaster:** Purchase a coaster ride inside the Casino Arcade (`100,000 TW` per connected player) to launch all five heroes through a hypnotic Wonka-meets-*2001* strobing stargate tunnel (`GameState::CoasterCutscene`) straight into **Velvet Disco Club** (`club.rs`).
+- **VIP Club Floors, Dances & Co-Op Rescue (`fentanyl.rs`):** Mirror-floored dance stages (`25 / 50 / 100 TW` routines — running below `25 TW` warps back to the Casino), club quests/seating, and a 30-second multiplayer hidden **Narcan** rescue emergency if anyone triggers the Velvet Club overdose sequence (`?fentanyl=1` / `?od_secs=...` test links).
+
+### Level 5: Black Hole Voxel Craft World & `[Y]` Squad Save Sync (`craft.rs`)
+
+- **Valheim / Minecraft Rebuilding:** After visiting Pub 217 post-Lexie (or picking `ORDER 10 BEERS & CRAFT` via Free Roam `[F]`), mine rubble and trees (`Left-Click` hold) and place blocks (`Right-Click` hold) across a black-hole Cedar Rapids voxel grid (`[1]–[6]` hotbar / Scroll Wheel: Brick, Wood, Stone, Glass, TendyGold, Neon).
+- **Quick-Build Stamps, Workbench & Derek Tutorial Video:**
+  - Press **`G`** (or use **Derek's Workbench `[B]` / `Tab`**) to switch between **`1x1 BLOCK`**, **`3x3 WALL`**, **`3x3 FLOOR`**, and **`3x3 WINDOW`** stamps, craft additional blocks, or trigger Derek Hyperfocus auto-builds.
+  - Press **`V`** to toggle **1st-Person / 3rd-Person** camera.
+  - Press **`T`** anytime (or click **`[T] DEREK VIDEO`** / button inside the workbench) to watch **Derek's Crafting Tutorial Video** ([`assets/video/derek_craft_tutorial.mp4`](assets/video/derek_craft_tutorial.mp4)) with chapter jumps.
+- **Quests & Cedar Rapids Portal:** Place `18` blocks in the Amber West plot to complete **Quest 1: Rebuild Pub 217** (restoring Maria & Mike's Pub services), then build **Stan's New House** (`30` blocks) in the East Cyan plot. Step into the South Portal anytime to travel between Cedar Rapids and Craft World.
+- **Local Persistence & `[Y]` Online Squad Sync (`rust/index.html` + `craft.rs`):**
+  - Your Craft World (placed blocks, materials, Pub 217 & House milestones) automatically saves locally in `tendy_craft_world_v1`.
+  - Press **`Y`** (or tap **`SYNC`** / open **`SYNC / SHARE SAVE [Y]`** in Derek's Workbench) and click **`SYNC MY SAVE TO ONLINE PLAYERS`** to send a chunked P2P `TQCS1` sync prompt to all connected squadmates. Online teammates see an instant banner (`SYNC NOW` / `SYNC & JOIN` / `REVIEW [Y]`) that rebuilds their world and persists the synced save, while live mining/placements stay synchronized via `EVENT_CRAFT_VOXEL`. Also includes **Copy / Import `TQCW1|...` Save Codes** for sharing offline.
+
+---
+
+## Start Menu & Free Mode (`START FREE ROAM [F]`)
+
+- **Pub 217 Start Menu (`Tutorial`):** Features synthesized Start Menu music, animated close-ups of **Stan, TJ, Derek, Nate, and Glenn** seated at Pub 217, and looping dancing-Stan reference footage (`#tutorial-stan-box`), with two clean entry buttons: **`START QUEST`** (Story Mode from Level 1) and **`START FREE ROAM [F]`**.
+- **Free Mode Flow:** Pressing **`START FREE ROAM [F]`** opens Maria's interactive Pub 217 reunion cutscene where you can immediately choose **`ORDER 10 BEERS -> CASINO`**, **`ORDER 10 BEERS & CRAFT`** (Craft World), or **`EXPLORE CEDAR RAPIDS FREE ROAM [ESC / 3]`** without overwriting an unfinished campaign checkpoint. Direct link `?free_roam=1` skips straight into Cedar Rapids (`CityPlay`).
 
 ---
 
@@ -97,16 +160,16 @@ Hop straight in with zero downloads! Compiled to Rust + WebAssembly + WebGL2 wit
 
 | Entity | Role | Mechanics & Stats |
 | :--- | :--- | :--- |
-| **The Plaid Hero** | Playable Hero | Starts with **5 Hearts** at **17cm** in Level 1 (up to **180cm**) and **20 Hearts** in Level 2 (growing up to **6500cm Skyscraper Kaiju**). Features **Double-Jump**, **Belly Dash**, Estus healing, and scooter stunts. |
-| **Golden Tendy** | Growth Snack | **12** in the Apartment (`+150 pts` each) and about **70** across Cedar Rapids (stunt trails included), of which **50** fuel the hero's kaiju growth. |
-| **Giant Refrigerator** | Level 1 Goal | Towering fridge by the North Kitchen wall—open at **180cm** (`+5,000 pts`) to unlock Cedar Rapids. |
+| **The Plaid Hero** | Playable Hero | Starts with **5 Hearts** at **17cm** in Level 1 (up to **180cm**) and **20 Hearts** in Level 2 (growing up to **6500cm Skyscraper Kaiju**). Features **Double-Jump**, **Belly Dash**, Estus healing, Inventory gear (`[I]`), guns/grenades, and scooter stunts. |
+| **Golden Tendy** | Growth Snack | **12** in the Apartment (`+150 pts`, `+2 TW`) and dozens across Cedar Rapids (`+5 TW`, of which **50** fuel kaiju growth). |
+| **Giant Refrigerator** | Level 1 Goal | Towering fridge by the North Kitchen wall—open at **180cm** (`+5,000 pts`) to face Mom and unlock Cedar Rapids. |
 | **Honey Mustard Cup** | Speed Buff | Grants **10 seconds** of **1.75&times; movement speed** for zooming across the floor. |
-| **Ranch Bubble Shield** | Defense Buff | Wraps the hero in a creamy **1-hit protective bubble** that absorbs veggie damage and knocks attackers back. |
-| **Broccoli Brute** | Heavy Tank | Patrols key apartment zones at `2.2` speed and charges at `3.8` speed whenever the hero enters its `9.0m` range. |
+| **Ranch Bubble Shield** | Defense Buff | Status pickup that wraps the hero in a creamy **1-hit protective bubble**, absorbing veggie damage and knocking attackers back. |
+| **Broccoli Brute** | Heavy Tank | Patrols apartment zones at `2.2` speed and charges at `3.8` speed within `9.0m`. |
 | **Carrot Lancer** | Fast Charger | Locks on within `10.5m`, telegraphs for `0.8s`, and lunges forward at `11.5` speed with a 4-tine fork! |
 | **Kale Slime** | Floor Hazard | Glides around leaving sticky **Fiber Puddles** every `1.4s` that slow down the tiny hero until he grows past them. |
-| **The Crew (Four Friends)** | Cedar Rapids Crew | Encountered in Level 2 & the local pub; each joins and follows the hero after their cutscene and appears in the finale! |
-| **Giant Pickled Garlic Boss** | Final Kaiju Boss | Skyscraper-scale boss terrorizing Cedar Rapids with spiral-powered attacks and pickled garlic horror. |
+| **The Crew (TJ, Derek, Nate, Glenn & Mike)** | Pub & Squad Crew | Recruited across Cedar Rapids & Pub 217, playable in multiplayer & the Lexie 5-Hero RPG battle, and companions in Casino, Disco & Craft quests! |
+| **Giant Lexie Boss** | Final Kaiju / RPG Boss | Colossal Cedar Rapids boss atop **Alliant Tower** who transitions at full size (`50/50` tendies) into the 5-Hero Turn-Based RPG showdown. |
 
 ---
 
@@ -114,27 +177,28 @@ Hop straight in with zero downloads! Compiled to Rust + WebAssembly + WebGL2 wit
 
 | Desktop (Mouse + Keyboard) | PC Controller (Gamepad) | Mobile / Tablet (Touch Screen) |
 | :--- | :--- | :--- |
-| <ul><li>**Move / Steer:** `W A S D` or Arrow Keys</li><li>**3D Camera Look:** Move Mouse (`Click` locks cursor)</li><li>**Camera Zoom:** Mouse Scroll Wheel</li><li>**Jump / Double-Jump:** `Space`</li><li>**Belly Dash / Boost:** `Shift` (Left or Right)</li><li>**Lightsaber (saber fights):** tap `Click` / `J` / `X` to slash, hold it to charge a heavy slash, `Shift` dodge roll</li><li>**Saber Block:** hold `Right-Click` or `R` (raise it just as a hit lands for a Perfect Block)</li><li>**Strafe:** hold `V` (automatic while blocking or locked on)</li><li>**Lock-On:** `Tab`</li><li>**Mount / Dismount Scooter or Car:** `F`</li><li>**Ride the Ferris Wheel / Hop Off at the Bottom:** `F` on its boarding platform (scroll to switch between the gondola and outside views)</li><li>**Scooter Jump:** `Space` while riding (hold `Space` in the air to backflip)</li><li>**Skate Park:** hold `W` dropping down a transition to pump, `Space` onto a rail or ledge to grind (`A` / `D` keep balance, `Space` jumps off), in the air hold `Space` to backflip, tap it for a tailwhip, `A` / `D` to spin</li><li>**Phone / Veo Unlock:** `P`</li><li>**Estus Heal:** `Q`</li><li>**Pause Menu (controls, sound, restart, clear cache, clear save, online/solo):** `Esc` or `H`</li><li>**Mute / Unmute Audio:** `M`</li><li>**Skip Cutscene:** hold `Enter`</li><li>**Start / Play Again:** `Space`, `Enter`, or `Click`</li></ul> | <ul><li>**Move / Steer:** Left Stick or D-Pad</li><li>**3D Camera Look:** Right Stick</li><li>**Jump / Double-Jump / Confirm:** `A` (`Cross`)</li><li>**Belly Dash / Boost:** `B` (`Circle`)</li><li>**Mount / Dismount Scooter:** `X` (`Square`)</li><li>**Ride the Ferris Wheel / Hop Off:** `X` (`Square`) on its boarding platform</li><li>**Scooter Jump:** `A` (`Cross`) while riding (hold it in the air to backflip)</li><li>**Skate Park:** Left Stick forward on the way down a wall to pump, `A` onto rails to grind and to jump off, hold `A` in the air to backflip, tap it for a tailwhip, Left Stick sideways to spin and balance</li><li>**Estus Heal:** `Y` (`Triangle`)</li><li>**Phone / Veo Unlock:** `LB` (`L1`)</li><li>**Attack:** `RB` (`R1`) or `RT` (`R2`), hold to charge a heavy slash</li><li>**Saber Block (hold, boss fights):** `LT` (`L2`)</li><li>**Strafe (hold):** `L3` (left stick click)</li><li>**Lock-On:** `R3` (right stick click)</li><li>**Pause Menu:** `Start` / `Options` (D-Pad to select, `A` to choose, `B` to resume)</li><li>**Skip Cutscene:** hold `Start` / `Options`</li></ul> | <ul><li>**Move:** Bottom-left **Virtual Thumbstick** (full 360&deg; analog speed)</li><li>**3D Camera Look:** **Swipe / Drag** anywhere on the viewport</li><li>**Camera Zoom:** Two-finger **Pinch** (when thumbstick is released)</li><li>**Jump / Double-Jump:** Tap **JUMP**</li><li>**Scooter Jump:** Tap **JUMP** while riding</li><li>**Skate Park:** Thumbstick forward on the way down a wall to pump, tap **JUMP** onto rails to grind and to jump off, hold **JUMP** in the air to backflip, tap it for a tailwhip, steer to spin and balance</li><li>**Belly Dash:** Tap **DASH**</li><li>**Ride the Ferris Wheel / Hop Off:** Tap the **RIDE THE WHEEL** / **HOP OFF** button on its boarding platform</li><li>**Lightsaber (saber fights):** Tap **SABER** to slash, hold it to charge a heavy slash, tap **ROLL** to dodge, hold **BLOCK** to guard and strafe</li><li>**Pause Menu:** Tap **HELP**</li><li>**Mute / Unmute Audio:** Tap **SOUND**</li><li>**Skip Cutscene:** hold **SKIP**</li><li>**Start / Play Again:** Tap **anywhere** on the overlay</li></ul> |
+| <ul><li>**Move / Steer:** `W A S D` or Arrow Keys</li><li>**3D Camera Look:** Move Mouse (`Click` locks cursor)</li><li>**Camera Zoom:** Mouse Scroll Wheel</li><li>**Jump / Double-Jump:** `Space`</li><li>**Belly Dash / Boost / Dodge Roll:** `Shift`</li><li>**Weapons (Cedar Rapids):** `1`–`4` or `C` to switch (**Lightsaber / Pistol / Shotgun / SMG**); `Click` / `J` / `X` to fire or swing (hold Saber for heavy); hold `Right-Click` / `R` to block; hold `V` to strafe; `Tab` lock-on</li><li>**Throw Grenade (City, unlocked post-Lexie or Free Mode):** `G`</li><li>**Inventory &amp; Gear Screen:** `I` (`Esc` / `X` to close)</li><li>**Interact / Mount Scooter or Car / Drink / Ferris Wheel:** `F` or `E`</li><li>**Pub 217 Portal Cutscene Choice:** `A` (Portal &rarr; Craft World) / `B` (Follow Sage &rarr; 8-Bit Stairwell &amp; Casino)</li><li>**Skate Park:** hold `W` dropping in to pump; `Space` onto rail/ledge to grind (`A`/`D` balance, `Space` off); hold `Space` in air to backflip, tap `Space` to tailwhip, `A`/`D` spin</li><li>**Phone / Veo Scooter Unlock:** `P`</li><li>**Estus Heal:** `Q`</li><li>**Craft World (Level 5):** `L-Click` (hold) mine, `R-Click` (hold) place/stamp, `1`–`6` / Scroll block, `G` cycle `1x1` / `3x3` stamp, `B` / `Tab` Derek's Workbench, `V` 1st/3rd person, `T` Derek Tutorial Video, `Y` Squad Save Sync</li><li>**Pause / Mute / Skip Cutscene:** `Esc` or `H` pause, `M` mute, hold `Enter` skip</li></ul> | <ul><li>**Move / Steer:** Left Stick or D-Pad</li><li>**3D Camera Look:** Right Stick</li><li>**Jump / Double-Jump / Grind / Confirm:** `A` (`Cross`)</li><li>**Belly Dash / Boost / Roll:** `B` (`Circle`)</li><li>**Interact / Mount / Ferris Wheel:** `X` (`Square`)</li><li>**Estus Heal:** `Y` (`Triangle`)</li><li>**Phone / Veo Unlock:** `LB` (`L1`)</li><li>**Cycle Weapon / Attack / Mine:** `RB` (`R1`) or `RT` (`R2`), hold Saber for heavy</li><li>**Block / Strafe / Place Block:** `LT` (`L2`), `L3` strafe, `R3` lock-on</li><li>**Skate Park:** Left Stick forward dropping in to pump; `A` to grind/flip/tailwhip; Left Stick sideways to spin/balance</li><li>**Pause / Skip Cutscene:** `Start` / `Options` (hold to skip cutscenes)</li></ul> | <ul><li>**Move:** Bottom-left **Virtual Thumbstick** (full 360&deg; analog speed)</li><li>**3D Camera Look &amp; Zoom:** **Swipe / Drag** to look; two-finger **Pinch** to zoom</li><li>**Jump / Grind / Backflip / Tailwhip:** Tap **JUMP** (hold in air to backflip, tap to tailwhip)</li><li>**Dash / Dodge Roll:** Tap **DASH**</li><li>**Weapons, Block &amp; Grenades:** Tap **SABER / FIRE**, hold **BLOCK**, tap **WEP** to cycle guns, tap **GREN** to lob grenades</li><li>**Craft World Touch Pills:** Tap **CRAFT**, **1x1** (cycle stamp), **VIEW**, **SYNC**, **GUIDE** (Derek video), **PLACE**, **NEXT BLK**</li><li>**Contextual Actions &amp; Menus:** On-screen **RIDE THE WHEEL / HOP OFF**, **HELP**, **SOUND**, **FULL**, and hold **SKIP**</li></ul> |
 
-During play a small strip of key chips in the bottom-left corner lists the controls for the current situation (Level 1, saber fights, the city on foot, scooter, car, Ferris wheel) and switches to gamepad buttons when you use a controller. The pause menu (`Esc`, `H`, `Start` or **HELP**) stops the game and shows the full list for the current situation, plus **Resume**, **Sound on/off**, **Free Roam: Online (P2P) / Solo** (in Free Mode), **Restart Level**, **Clear Cache (Keeps Save)**, and **Clear Save** (each of the last three requires a second press within 3 seconds to confirm). **Clear Cache (Keeps Save)** flushes the active Story Mode checkpoint (when not in Free Mode), unregisters Service Workers, deletes all `CacheStorage` buckets, fetches `./version.json` (`cache: "no-store"`), and reloads via `location.replace` with `_v` / `_cb` cache-busting parameters so mobile and desktop browsers pull the newest build while preserving all `localStorage` saves (checkpoint, Mom-defeated flag, Tendy Wendies `TW`, and preferences). Clear Save erases all saved progress (checkpoint, Mom-defeated flag, crew, license, the final boss win) and fades back to the title screen at Level 1 with no Continue option. If the browser releases the mouse (for example `Esc` while the cursor is locked), the game pauses; click **Resume** to lock the cursor again.
-
----
-
-## Music & Sound Effects
-
-Tendy Quest combines pre-baked stereo audio with a real-time WebAudio synthesizer and voice pipeline wired from Rust via `wasm-bindgen` (unlocked automatically on your first click, keypress, gamepad press, or tap):
-
-- **Apartment Music & Ambience:** [`assets/audio/tendies_from_the_sun.mp3`](assets/audio/tendies_from_the_sun.mp3) and [`assets/audio/kitchen_ambience.mp3`](assets/audio/kitchen_ambience.mp3).
-- **142 BPM Symphonic Metal Boss Anthem & Procedural Foley Audio:** Procedural WebAudio D Phrygian boss music, cutscene scores, and synthesized horror Foley (`flesh_tear`, `wet_squelch`, `bone_crack`, `thing_shriek`, distant `fire_roar`) in [`rust/index.html`](rust/index.html). Synthesizing these in WebAudio adds visceral finale atmosphere without bloating asset downloads, while respecting audio mute and cutscene skip.
-- **Character Dialogue & Stereo SFX:** In-game TTS voice lines for the hero, the crew, and the final boss alongside stereo `.wav` sound effects (`jump`, `double_jump`, `dash`, `tendy`, `powerup`, `hit`, `shield`, `step`, `lunge`, `win`, `lose`).
+During play a bottom-left strip of key chips lists the controls for your active context (`Level 1`, `Saber`, `Cedar Rapids on foot`, `Scooter`, `Car`, `Ferris wheel`, `Casino`, `Velvet Disco Club`, `Voxel Craft World`) and adapts to gamepad labels automatically. Pressing `Esc`, `H`, `Start`, or **HELP** opens the Pause Menu (`Resume`, `Sound`, `Free Roam: Online (P2P) / Solo`, `Restart`, `Clear Cache (Keeps Save)`, and `Clear Save`). **Clear Cache (Keeps Save)** unregisters Service Workers, deletes `CacheStorage`, fetches fresh `./version.json`, and reloads while preserving `localStorage` saves (`tendy_quest_save_v1`, `tendy_quest_mom_defeated_v1`, `tendy_wendies_v1`, `tendy_craft_world_v1`, and `tendy_inventory_v1`).
 
 ---
 
-## Tech Stack & Building from Source
+## Music, Sound Effects & Video
+
+Tendy Quest pairs pre-baked stereo audio with a real-time WebAudio synthesizer, Web Speech TTS voices, and embedded media in [`rust/index.html`](rust/index.html):
+
+- **Start Menu, Apartment & City Scores:** Synthesized Start Menu lounge theme (`playStartMenuMusic`), [`assets/audio/tendies_from_the_sun.mp3`](assets/audio/tendies_from_the_sun.mp3), and [`assets/audio/kitchen_ambience.mp3`](assets/audio/kitchen_ambience.mp3).
+- **8-Bit Chiptune, JRPG Boss, Casino Jazz & Disco Scores:** Procedural WebAudio D Phrygian Mom boss music, 156 BPM Lexie JRPG boss battle score (`playLexieRpgBossMusic`), NES-style chiptune stairwell theme (`playChiptuneMusic`), Casino jazz, Wonka coaster trip music, and Velvet Disco grooves — plus synthesized SFX (`door_rattle`, `text_blip`, `glass_shatter`, horror Foley, explosions, block mining/placement, arcade chimes).
+- **Character Voice Pipeline & Video:** Dedicated browser speech synthesis profiles for all 14 cast roles (including `stan`, `tj`, `derek`, `nate`, `glenn`, `mike`, `bartender`, `lexie`, and `sage`) plus **Derek's Craft Tutorial Video** ([`assets/video/derek_craft_tutorial.mp4`](assets/video/derek_craft_tutorial.mp4)).
+
+---
+
+## Tech Stack, Modding Docs & Building from Source
 
 - **Engine:** [Rust](https://www.rust-lang.org/) + [Bevy 0.15](https://bevyengine.org/) (`webgl2`, `bevy_gltf`, `bevy_pbr`, `bevy_ui`)
-- **Web Packaging:** [`trunk`](https://trunkrs.dev/) + `wasm-bindgen` deploying static artifacts from `dist/web/` to GitHub Pages
-- **3D & Media Pipeline:** Python-scripted Blender PBR `.glb` models ([`blender/build_tendy_quest_assets.py`](blender/build_tendy_quest_assets.py)), NumPy/`ffmpeg` audio synthesis ([`blender/build_tendy_quest_audio.py`](blender/build_tendy_quest_audio.py)), and Pillow/`ffmpeg` README graphics ([`blender/build_readme_graphics.py`](blender/build_readme_graphics.py))
+- **Web Packaging:** [`trunk`](https://trunkrs.dev/) + `wasm-bindgen` + `serde` / `serde_json` deploying `dist/web/` to GitHub Pages
+- **Data-Driven Item Catalog & Skill:** [`assets/data/items.json`](assets/data/items.json), [`dev_docs/inventory.md`](dev_docs/inventory.md), and the [`.claude/skills/add-inventory-item/SKILL.md`](.claude/skills/add-inventory-item/SKILL.md) skill + validator script
+- **3D & Media Pipeline:** Blender PBR `.glb` generator ([`blender/build_tendy_quest_assets.py`](blender/build_tendy_quest_assets.py)), audio generator ([`blender/build_tendy_quest_audio.py`](blender/build_tendy_quest_audio.py)), README graphics ([`blender/build_readme_graphics.py`](blender/build_readme_graphics.py)), and 8-bit stairwell GIF renderer ([`tools/render_stairwell_gif.py`](tools/render_stairwell_gif.py))
 
 ### Prerequisites
 
@@ -143,51 +207,55 @@ rustup target add wasm32-unknown-unknown
 cargo install trunk
 ```
 
-### Run Locally in Your Browser
+### Validate Items, Run Locally & Build Production Bundle (`dist/web/`)
 
 ```bash
-cd rust
-trunk serve
+# Validate the embedded weapon/item catalog before building
+python3 .claude/skills/add-inventory-item/scripts/validate_items.py assets/data/items.json
+
+# Serve locally in your browser
+cd rust && trunk serve
+
+# Build production GitHub Pages bundle into dist/web/
+cd rust && trunk build --release --public-url ./ --dist ../dist/web
 ```
 
-### Build Production GitHub Pages Bundle (`dist/web/`)
+### Auto-Updates & CI Deployment
 
-```bash
-cd rust
-trunk build --release --public-url ./ --dist ../dist/web
-```
-
-### Mobile Cache-Busting & Auto-Updates
-
-- **CI Build Stamping:** [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) stamps each GitHub Pages deploy's 8-character commit SHA into `dist/web/version.json` (`{"v":"<sha>"}`) and `<meta name="tq-build">` inside `dist/web/index.html`.
-- **Automatic `<head>` Version Checker:** On page load and browser bfcache restore (`pageshow`), the inline `<head>` updater fetches `./version.json` with `cache: "no-store"`. When a newer deploy is detected, it unregisters Service Workers, deletes `CacheStorage` buckets, and automatically reloads once with `?_v=<sha>` (guarded by `sessionStorage.tq_reloaded_v` to prevent reload loops). Returning to a backgrounded tab (`visibilitychange`) shows a tap-to-update banner (`#tq-update-banner`) instead of interrupting mid-game.
-- **Manual Refresh Option (Keeps Save):** The active build SHA is displayed in the multiplayer panel (`#mp-panel`), and desktop/mobile players can trigger a clean cache wipe anytime via **Pause Menu (`Esc` / `H` / `Start` / `HELP`) &rarr; `CLEAR CACHE (KEEPS SAVE)`**.
+- **GitHub Pages Workflow:** [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) deploys `dist/web/` on pushes to any branch (`branches: ["**"]`) or `workflow_dispatch`, stamping the 8-character `GITHUB_SHA` into `dist/web/version.json` and `<meta name="tq-build">` in `dist/web/index.html`.
+- **Safe Client Updater:** The `<head>` version checker fetches `./version.json` (`cache: "no-store"`), wipes stale caches on new builds, preserves all `localStorage` saves (`SAVE_KEYS` including `tendy_inventory_v1` and `tendy_craft_world_v1`), and only preserves `?free_roam=1` when reloading mid-session inside active Free Roam (`sceneId >= 3`) so refreshes always recover cleanly to the Start Menu.
 
 ### Regenerate 3D Models, Audio & README Graphics (Optional)
 
 ```bash
-# Regenerate all articulated PBR .glb models in assets/models/
+# Regenerate articulated PBR .glb models in assets/models/
 blender --background --python blender/build_tendy_quest_assets.py
 
 # Regenerate background music & stereo SFX in assets/audio/
 python3 blender/build_tendy_quest_audio.py
 
-# Regenerate README banners, showcase panels, city preview & GIF in assets/readme/
+# Regenerate README banners, showcase panels, city preview & kitchen GIF
 python3 blender/build_readme_graphics.py
+
+# Regenerate assets/readme/stairwell.gif directly from rust/src/spiral_intro.rs
+python3 -I tools/render_stairwell_gif.py
 ```
 
-### Full-Game Enforced Co-Op Multiplayer (Zero Servers, Auto Drop-In)
+---
 
-Tendy Quest runs in **enforced co-op multiplayer** across the entire adventure—from the Apartment (Level 1) and Mom's Boss Fight through Cedar Rapids, Pub 217 / Tendy Palace Casino, and the Lexie RPG Showdown—over a **zero-server distributed P2P WebRTC mesh** served straight from static GitHub Pages:
+## Full-Game 5-Player Co-Op Multiplayer & Squad Save Sync
 
-- **Level 1 Co-Op Gate & Scaled Mom Boss HP:** Clicking **`START QUEST`** drops every player into the Apartment as **Stan**, displaying the live online player count and `12/12` readiness (`ONLINE: X/4 | LVL1 READY Y/Z`). All active Level 1 players must individually eat `12/12` tendies before the **Giant Refrigerator** can be opened to start Mom's fight together. Mom's HP scales as an integer with active player count (`200 + (players - 1) * 120`: `200` for 1 player, `320` for 2, `440` for 3, `560` for 4), with saber damage synced across the squad.
-- **Post-Mom 5-Character Select (`STAN`, `NATE`, `GLENN`, `TJ`, `DEREK`):** After defeating Mom (or when entering Free Mode), players enter a live **Character Select** screen (`#mp-char-select`, click/tap or keys `1–5`) showing real-time **`IN USE`** lockouts for characters played by squadmates. While picking, gameplay inputs are gated and `T_STATE` packets are withheld (`T_META` keepalives report `charLocked = false`) so no ghost avatar spawns. Simultaneous picks resolve deterministically (by claim age, veteran tenure, then peer ID), and players can switch anytime via **Change character** in `#mp-panel`. In Story Mode, the squad still meets all four crew members around Cedar Rapids to trigger their cutscenes before fighting Lexie.
-- **Same-Shard Level Transitions & Scene Isolation:** Players stay in the exact same shard across every state. Each `T_META` and `T_STATE` packet carries `scene_id` (`0 = menu/legacy`, `1 = Level 1`, `2 = MomBoss`, `3 = CityPlay`, `4 = CasinoPlay`), so remote avatars only render when they are in the same level as you. Pressing **`ORDER 10 BEERS`** in Pub 217 prompts **`TELEPORT EVERYONE`** (warping the entire shard into the Casino) or **`GO ALONE`**.
-- **Multi-Relay Zero-Server Signaling & 1-Hop NAT Bridging:** Connects in parallel to **3 active public WebTorrent WSS trackers** (`wss://tracker.openwebtorrent.com`, `wss://tracker.webtorrent.dev`, `wss://tracker.files.fm:7073/announce`) **plus** a pure-JS **MQTT 3.1.1 over WSS fallback** (`wss://broker.emqx.io:8084/mqtt`, topic `tendy-quest/v1/<info_hash>`) using exact **20-byte** deterministic shard `info_hash`es (`TQCR1-MAIN____-S0000`, `...-S0100`, ...) and public STUN servers. Features single-flight `prepareOfferPool`, 3-offer rotation, peer-ID-hashed MQTT fan-out, deterministic glare resolution, **4.5 s** in-flight answer protection, **10 s** half-open pruning, shard overflow (`incomplete >= 5` after `16 s`), and **25 ms bucketed** 1-hop NAT bridging (`VER_BRIDGED = 129`, `TTL = 1`). *(Direct WebRTC connections reveal your IP address to squad peers; see [`docs/MULTIPLAYER.md`](docs/MULTIPLAYER.md) for architecture and contributor details.)*
+Tendy Quest runs in **full-game co-op multiplayer** across every playable level (`Playing`, `BossFight`, `CityPlay`, `CasinoPlay`, `ClubPlay`, `LexieBattle`, and `CraftPlay`) over a **zero-server distributed 5-player WebRTC DataChannel mesh + native P2P WebRTC voice chat** hosted directly on static GitHub Pages:
+
+- **Level 1 Co-Op Gate & Scaled Mom Boss HP:** Clicking **`START QUEST`** drops everyone into the Apartment as **Stan** (`ONLINE: X/5 | LVL1 READY Y/Z`), requiring all active Level 1 players to eat `12/12` tendies before opening the **Giant Refrigerator** together. Mom's HP scales by active squad size (`200 + (players - 1) * 120`), with saber actions and damage synced live.
+- **5-Character Select (`STAN`, `NATE`, `GLENN`, `TJ`, `DEREK`):** Upon entering Cedar Rapids after Mom's fight (or in Free Mode), players claim one of the **five** crew heroes via `#mp-char-select` (`1–5` or click/tap) with live **`IN USE`** lockouts, withheld `T_STATE` packets while picking, deterministic tiebreaking, and anytime switching via `#mp-panel`.
+- **Same-Shard Level Warps & Scene Isolation (`scene_id`):** Every `T_META` and `T_STATE` packet tags `scene_id` (`0 = menu/cutscene`, `1 = Playing`, `2 = BossFight`, `3 = CityPlay`, `4 = CasinoPlay`, `5 = ClubPlay`, `6 = LexieBattle`, `7 = CraftPlay`), isolating avatars per scene (and using local origin-relative coordinates in Casino, Disco Club, and Craft World). **Pub 217** (`ORDER 10 BEERS` / Stargate Coaster) supports warping the entire shard together (`TELEPORT EVERYONE`), and **Velvet Disco Club** syncs co-op Narcan rescues.
+- **Craft World `[Y]` Save Sync (`TQCS1`) & Live Edits (`EVENT_CRAFT_VOXEL = 21`):** Share your offline/solo Craft World save with connected players over chunked UTF-8 Base64 `TQCS1` messages or live block-by-block co-op updates while building together.
+- **Zero-Server WebTorrent + MQTT Signaling & 1-Hop Bridging:** Connects via **3 public WebTorrent WSS trackers** + **MQTT-over-WSS fallback** (`wss://broker.emqx.io:8084/mqtt`), single-flight offer pool rotation, glare resolution, shard overflow (`Shard 1..16`), and 25 ms bucketed 1-hop NAT bridging (`VER_BRIDGED = 129`). *(Direct WebRTC exposes peer IPs; toggle **Solo** in `#mp-pill` / Pause Menu or launch with `?mp=off` anytime. See [`docs/MULTIPLAYER.md`](docs/MULTIPLAYER.md) for wire protocol and contributor details.)*
 
 ---
 
 <p align="center">
-  <strong>Grab a golden tendy, recruit the pub crew, and smash the Giant Pickled Garlic boss!</strong><br/>
+  <strong>Grab a golden tendy, gear up your inventory, descend the Pub 217 stairwell or leap into Craft World!</strong><br/>
   <a href="https://sircharlesxx.github.io/tendy-quest/">Play Tendy Quest Live &rarr;</a>
 </p>

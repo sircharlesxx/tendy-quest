@@ -1,5 +1,7 @@
-//! City arsenal: switchable Lightsaber / 9mm Pistol / Tendy Shotgun / Rapid SMG (#15),
-//! bouncing high-explosive Grenades (#19), crew lightsaber visuals (#9), and bullet/blast physics.
+//! City arsenal: catalog-driven Lightsaber / 9mm Pistol / Tendy Shotgun / Rapid SMG
+//! (`assets/data/items.json` via `crate::items`), high-explosive Grenades unlocked post-Lexie or in
+//! Free Mode (`grenades_unlocked()`, capable of chain-exploding traffic cars, shattering windows,
+//! and wrecking street props), crew saber visuals, and bullet/blast physics.
 
 use bevy::prelude::*;
 

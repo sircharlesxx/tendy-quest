@@ -1065,7 +1065,7 @@ pub fn update_mom_victory_cutscene(
                 Vec3::new(0.0, 5.1, -3.4),
             ),
             _ => {
-                // Slow anime pull-up toward sunset sky before Manhattan transition
+                // Slow anime pull-up toward sunset sky before Cedar Rapids transition
                 let u = ((t - 17.5) / 4.0).clamp(0.0, 1.0);
                 (
                     Vec3::new(0.0, 5.2 + u * 6.5, 10.5 + u * 5.0),
@@ -1151,7 +1151,7 @@ pub fn exit_mom_victory_cutscene(
 }
 
 // =========================================================================
-// PART 2: NEW YORK CITY LEVEL GENERATION & LEXIE COLOSSAL BOSS MODEL
+// PART 2: CEDAR RAPIDS LEVEL GENERATION & LEXIE COLOSSAL BOSS MODEL
 // =========================================================================
 
 pub(crate) fn is_clear_of_skyscrapers(x: f32, z: f32, margin: f32) -> bool {
@@ -1168,7 +1168,7 @@ pub(crate) fn is_clear_of_skyscrapers(x: f32, z: f32, margin: f32) -> bool {
     if x > pmin_x - margin && x < pmax_x + margin && z > pmin_z - margin && z < pmax_z + margin {
         return false;
     }
-    // Empire Citadel Tower footprint: 21x21 centered at (0, -82)
+    // Alliant Tower footprint: 21x21 centered at (0, -82)
     if (x - CITADEL_POS.x).abs() < 11.2 + margin && (z - CITADEL_POS.z).abs() < 11.2 + margin {
         return false;
     }
@@ -1260,7 +1260,7 @@ pub fn spawn_nyc_world_if_needed(
         ..default()
     }, crate::gfx::CityTex::Paint));
 
-    // Solid Manhattan street slab covering full 270m x 270m grid (top_y = 0.0)
+    // Solid Cedar Rapids street slab covering full 270m x 270m grid (top_y = 0.0)
     commands.spawn((
         LevelEntity,
         CityWorldMarker,
@@ -2166,7 +2166,7 @@ pub fn spawn_nyc_world_if_needed(
     // Skate park: Greene Square plaza + the transition lot across 9th St (see skatepark.rs).
     crate::skatepark::spawn_skate_park(commands, meshes, materials);
 
-    // Iconic Tiered EMPIRE CITADEL TOWER at (0, 0, -82)
+    // Iconic Tiered ALLIANT TOWER at (0, 0, -82)
     let citadel_stone = materials.add(crate::gfx::city_textured(StandardMaterial {
         base_color: Color::srgb(0.74, 0.72, 0.68),
         perceptual_roughness: 0.52,
@@ -2250,7 +2250,7 @@ pub fn spawn_nyc_world_if_needed(
     // to reward boardwalk exploration (`chillary.rs`). Gameplay impact: non-essential; does not gate crew/boss.
     crate::chillary::spawn_city_chillary(commands, meshes, materials);
 
-    // Spawn Colossal Overweight Blonde LEXIE atop Empire Citadel Tower Terrace!
+    // Spawn Colossal Overweight Blonde LEXIE atop Alliant Tower Terrace!
     spawn_lexie_boss(
         commands,
         meshes,
@@ -2260,7 +2260,7 @@ pub fn spawn_nyc_world_if_needed(
         unit_cyl.clone(),
     );
 
-    // Spawn 50 Collectible Golden Tendies across open Manhattan Streets, Avenues & Plazas
+    // Spawn 50 Collectible Golden Tendies across open Cedar Rapids Streets, Avenues & Plazas
     spawn_50_city_tendies(commands, asset_server, meshes, materials);
 
     // Spawn 28 Moving NYC Cars & Taxis on Avenues & Streets
@@ -2270,7 +2270,7 @@ pub fn spawn_nyc_world_if_needed(
         materials,
     );
 
-    // Spawn 38 Sidewalk Manhattan NPCs
+    // Spawn 38 Sidewalk Cedar Rapids NPCs
     spawn_city_npcs(commands, meshes, materials);
 }
 
@@ -2762,7 +2762,7 @@ fn spawn_50_city_tendies(
                     Transform::default(),
                     Visibility::Inherited,
                 ));
-                // Tall faint golden sky-beacon so players spot distant Manhattan tendies!
+                // Tall faint golden sky-beacon so players spot distant Cedar Rapids tendies!
                 t.spawn((
                     CityTendyBeacon,
                     Mesh3d(beacon_mesh.clone()),
@@ -3246,7 +3246,7 @@ fn npc_meshes(meshes: &mut Assets<Mesh>) -> NpcMeshes {
 }
 
 // =========================================================================
-// PART 3: CINEMATIC AERIAL NEW YORK CITY INTRO CUTSCENE
+// PART 3: CINEMATIC AERIAL CEDAR RAPIDS INTRO CUTSCENE
 // =========================================================================
 
 pub fn enter_city_intro_cutscene(
@@ -3305,7 +3305,7 @@ pub fn enter_city_intro_cutscene(
         p_tf.translation = Vec3::new(0.0, 0.0, 82.0);
         p_tf.scale = Vec3::splat(1.8);
         player.velocity = Vec3::ZERO;
-        player.facing_yaw = 0.0; // Facing North (-Z) straight down 5th Avenue toward Empire Citadel!
+        player.facing_yaw = 0.0; // Facing North (-Z) straight down 5th Avenue toward Alliant Tower!
         p_tf.rotation = Quat::from_rotation_y(0.0);
     }
 
@@ -3445,7 +3445,7 @@ pub fn update_city_intro_cutscene(
         stats.cutscene_timer -= dt;
     }
 
-    // Sweeping Helicopter Aerial Camera panning massive Manhattan & Empire Citadel Tower
+    // Sweeping Helicopter Aerial Camera panning massive Cedar Rapids & Alliant Tower
     if let Ok(mut cam_tf) = cam_q.get_single_mut() {
         let (eye, target) = match active_beat {
             0 => {
@@ -3457,7 +3457,7 @@ pub fn update_city_intro_cutscene(
                 )
             }
             1 => {
-                // Fast canyon race straight up 5th Avenue toward Empire Citadel Tower
+                // Fast canyon race straight up 5th Avenue toward Alliant Tower
                 let u = ((t - 5.6) / 5.6).clamp(0.0, 1.0);
                 (
                     Vec3::new(11.0 * (1.0 - u) + 18.0 * u, 22.0 + u * 36.0, 62.0 - u * 104.0),
@@ -3552,7 +3552,7 @@ pub fn exit_city_intro_cutscene(
 }
 
 // =========================================================================
-// PART 4: NEW YORK CITY GAMEPLAY, MINIMAP, TRAFFIC, NPCS & LEXIE GARLIC BOSS
+// PART 4: CEDAR RAPIDS GAMEPLAY, MINIMAP, TRAFFIC, NPCS & LEXIE GARLIC BOSS
 // =========================================================================
 
 pub fn enter_city_play(
@@ -5423,7 +5423,7 @@ pub fn update_city_lexie(
     }
 
     if let Ok((lexie_ent, mut lx_tf, mut lexie, lx_children)) = lexie_q.get_single_mut() {
-        // Tower demolition chunks falling off Empire Citadel while Lexie rampages
+        // Tower demolition chunks falling off Alliant Tower while Lexie rampages
         lexie.debris_timer -= dt;
         if lexie.debris_timer <= 0.0 && lexie.on_tower {
             lexie.debris_timer = 0.55;
@@ -5784,7 +5784,7 @@ pub fn update_city_lexie(
         }
     }
 
-    // Animate & clean up Empire Citadel demolition debris chunks
+    // Animate & clean up Alliant Tower demolition debris chunks
     for (d_ent, mut d_tf, mut deb) in &mut debris_q {
         deb.age += dt;
         deb.velocity.y -= 24.0 * dt;

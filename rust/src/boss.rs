@@ -32,15 +32,16 @@ pub struct HeroCosmetic;
 #[derive(Component)]
 pub struct HeroSaberBlade;
 
-/// Tag for Stan's default Santa-Viking hat parts so `FerrisCoolHat` can swap cleanly in when earned.
+/// Tag for Stan's default Santa-Viking hat parts (kept active now that the Ferris wheel propeller
+/// crown is retired in favor of the `Viking Pillow Helmet` and `Viking Blanket Cape` inventory items).
 #[derive(Component)]
 pub struct StanVikingsHat;
 
-/// Cool River Star Propeller Crown rewarded for completing a full Ferris wheel ride (#13).
+/// Legacy River Star propeller crown mesh marker (retired in favor of inventory gear; kept unequipped).
 #[derive(Component)]
 pub struct FerrisCoolHat;
 
-/// Rotating top propeller blades on the Ferris wheel cool hat.
+/// Rotating top propeller blades on the legacy retired Ferris wheel cool hat.
 #[derive(Component)]
 pub struct FerrisHatPropeller;
 
@@ -706,7 +707,7 @@ fn spawn_ferris_cool_hat(
     commands.entity(parent).add_child(hat_e);
 }
 
-/// Equips & animates the Cool River Star Propeller Hat once unlocked on the Ferris wheel (#13).
+/// Legacy River Star Propeller Hat visibility sync (retired: Ferris ride now awards inventory gear).
 #[allow(clippy::too_many_arguments)]
 pub fn sync_ferris_cool_hat(
     mut commands: Commands,

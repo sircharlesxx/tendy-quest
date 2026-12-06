@@ -129,13 +129,17 @@ fn main() {
         .add_plugins(casino::CasinoPlugin)
         // The Coin Game-style 3D physics arcade machines: Coin Pusher, Claw Machine, Plinko, Skeeball.
         .add_plugins(casino_arcade::CasinoArcadePlugin)
+        // Velvet Disco Club (Level 4) & Wonka/Stargate 5-hero coaster cutscene (club.rs).
         .add_plugins(club::ClubPlugin)
+        // Pub 217 Start Menu diorama, Black Hole cutscenes, Level 5 Voxel Craft World & [Y] sync (craft.rs).
         .add_plugins(craft::CraftPlugin)
-        // Pub 217 Maria bartender, "ORDER 10 BEERS" prompt & Women's Bathroom Portal cutscene (pub_portal.rs).
+        // Pub 217 bartender (Maria), cloaked sage, "ORDER 10 BEERS" prompt & A/B portal/steps choice (pub_portal.rs).
         .add_plugins(pub_portal::PubPortalPlugin)
+        // 8-bit pixel-art spiral stairwell chiptune intro to Casino (spiral_intro.rs).
         .add_plugins(spiral_intro::SpiralIntroPlugin)
+        // [I] Inventory & equipment screen, discovery, AC totals & items.json catalog (inventory.rs / items.rs).
         .add_plugins(inventory::InventoryPlugin)
-        // Distributed Free Mode P2P multiplayer (WebRTC mesh via public WebTorrent trackers, inert outside Free Mode; see net.rs).
+        // Full-game distributed 5-player co-op WebRTC mesh + voice chat + Craft sync (net.rs).
         .add_plugins(net::NetPlugin)
         // Skate park on Greene Square + the lot south of it: pieces, ride physics, grinds (skatepark.rs).
         .add_plugins(skatepark::SkateParkPlugin)

@@ -5215,14 +5215,13 @@
     });
     observer.observe(document.body, { childList: true, subtree: true, attributes: true });
   </script>
-  <!-- ===== BEGIN distributed free-roam multiplayer (window.tendyNet) =====
-       Zero self-hosted relay server: in Free Mode (when Online is enabled, default On), opens
-       parallel announces on public WebTorrent WebSocket trackers to exchange WebRTC offers and
-       drops into direct 4-player browser-to-browser DataChannels (Stan, Nate, Glenn, TJ) with
-       RTT latency probing and automatic 1-hop NAT bridging. Completely inert (no sockets, no
-       WebRTC, hidden HUD pill) outside Free Mode or when toggled to Solo.
-       Also keeps ?mp=tabs (same-browser BroadcastChannel), ?mp=rtc (manual copy/paste WebRTC),
-       and ?mp=off / ?mp=0 (force Solo). Rust side: rust/src/net.rs. Design: docs/MULTIPLAYER.md. -->
+  <!-- ===== BEGIN distributed co-op multiplayer (window.tendyNet) =====
+       Zero self-hosted relay server: connects up to 5 players (Stan, Nate, Glenn, TJ, Derek) across
+       direct WebRTC DataChannels + native P2P voice chat via 3 public WebTorrent WSS trackers and an
+       EMQX MQTT-over-WSS fallback, with RTT latency probing, automatic 1-hop NAT bridging, and
+       chunked TQCS1 Craft World save syncing. Disable anytime via Solo or ?mp=off / ?mp=0;
+       also supports ?mp=tabs (BroadcastChannel) and ?mp=rtc (manual offer/reply codes).
+       Rust side: rust/src/net.rs. Design: docs/MULTIPLAYER.md. -->
   <script>
     window.tendyNet = (() => {
       "use strict";

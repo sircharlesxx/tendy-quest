@@ -1,16 +1,16 @@
 //! On-screen controls strip and the pause menu.
 //!
-//! * The strip is a row of small key chips in the bottom-left corner during Playing, BossFight and
-//!   CityPlay. It lists only the controls for the current context (Level 1, saber combat, city on
-//!   foot, scooter, car), switches to gamepad labels when the last input came from a pad, and is
-//!   hidden on touch layouts (the touch buttons label themselves), in cutscenes, while paused and
-//!   during fades.
-//! * The pause menu replaces the old help card. Esc, H, touch HELP and gamepad Start open it in the
-//!   gameplay states (and so does the browser dropping pointer lock); it pauses exactly like the old
-//!   card did (`HelpPause` + `Time<Virtual>`, see `ui::gameplay_running`). Buttons: Resume, Sound,
-//!   Restart (press twice), Clear save (press twice). Restart re-enters the current state through `SceneTransition`, and the
-//!   identity transition runs that state's OnExit, the world reset and its OnEnter while black
-//!   (see [`run_pause_restart`]).
+//! * The strip is a row of small key chips in the bottom-left corner across all playable states
+//!   (`Playing`, `BossFight`, `CityPlay`, `CasinoPlay`, `ClubPlay`, `CraftPlay`). It lists only the
+//!   controls for the current context (Level 1, saber combat, city on foot, scooter, car, Ferris
+//!   wheel, Casino, Velvet Disco Club, Voxel Craft World), switches to gamepad labels automatically,
+//!   and is hidden on touch layouts, cutscenes, modals (`InventoryState::open`, Craft/Sync modals),
+//!   while paused, and during fades.
+//! * Esc, H, touch HELP and gamepad Start open the pause menu (`HelpPause` + `Time<Virtual>`,
+//!   see `ui::gameplay_running`) with Resume, Sound, Online (P2P) / Solo toggle, Restart (press twice),
+//!   Clear Cache (keeps saves; press twice), and Clear Save (press twice, also clearing
+//!   `tendy_inventory_v1` and `tendy_craft_world_v1`). Restart re-enters the current state through
+//!   `SceneTransition` so OnExit, world reset, and OnEnter run behind black (see [`run_pause_restart`]).
 
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;

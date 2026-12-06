@@ -37,7 +37,7 @@ const PILLAR_X: i32 = W as i32 - 22;
 const TYPE_CPS: f32 = 40.0;
 const FADE_SECS: f32 = 1.4;
 
-/// (speaker, line, voice, min_seconds). The first line is a placeholder.
+/// (speaker, line, voice, min_seconds).
 const SPIRAL_LINES: [(&str, &str, &str, f32); 2] = [
     (
         "NARRATOR",

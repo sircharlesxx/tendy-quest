@@ -1,11 +1,12 @@
-//! Post-Lexie house-crafting & Black Hole Craft World story arc:
-//! 1. `HouseCraftCutscene`: Plays the first time the boys enter Pub 217 after defeating Lexie.
-//! 2. `BlackHoleCutscene`: Triggered via Maria's "ORDER 10 BEERS & CRAFT" option -- the boys
-//!    argue about *The Odyssey* while 10,000 women overflow the women's restroom and collapse
-//!    into a supermassive black hole that swallows the entire city.
-//! 3. `CraftPlay`: Empty black-hole Cedar Rapids voxel world where players mine, craft, and build
-//!    Pub 217 back up (unlocking Maria's bar, beer drinking, and Casino trips), get Black Hole
-//!    Supply Drops, build Stan's new house, and travel back to Cedar Rapids via a mysterious portal.
+//! Pub 217 Start Menu 3D diorama, Black Hole cutscenes, Level 5 Voxel Craft World, & `[Y]` Squad Sync:
+//! 1. `Tutorial` Diorama: Warm Pub 217 3D booth backdrop panning across the 5 seated crew members.
+//! 2. `HouseCraftCutscene` & `BlackHoleCutscene`: Maria's interactive Free Roam / post-Lexie Pub 217
+//!    menu, *The Odyssey* format argument, and the 10,000-woman restroom black hole collapse.
+//! 3. `CraftPlay`: Valheim/Minecraft-inspired voxel world with Derek's Workbench (`[B]`/`Tab`),
+//!    quick-build stamps (`1x1`, `3x3` via `[G]`), `[V]` 1st-person toggle, `[T]` Derek tutorial video,
+//!    Quest 1 (Rebuild Pub 217) & Quest 2 (Build Stan's House), automatic `tendy_craft_world_v1`
+//!    persistence, `[Y]` P2P save sync (`TQCS1` + offline codes), live `EVENT_CRAFT_VOXEL` updates,
+//!    and a bidirectional South Portal back to Cedar Rapids.
 
 use std::collections::HashMap;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};

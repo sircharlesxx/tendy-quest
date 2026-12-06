@@ -188,7 +188,7 @@ const RUNS: [RunSpec; 4] = [
     // Circuit 0: 3rd St SE Gauntlet, southbound on x = 0 from the 6th St crossing (z = -46),
     // over 7th St, past Pub 217. Gate z = -20, pad -14, ramp 16 (toe 11.5, lip 20.5, clear of the
     // z = 0 lanes), boosted landing z = 55.7, hop landing 69.9; 56 m+ of road to the south edge.
-    // No longer northbound: the old line flew into Empire Citadel (z = -71).
+    // No longer northbound: the old line flew into Alliant Tower (z = -71).
     RunSpec {
         pad: Vec3::new(0.0, 0.0, -14.0),
         yaw: 0.0,
