@@ -627,6 +627,10 @@ pub fn camera_mouse_look(
     if stats.casino_open || stats.arcade_open || stats.bartender_open || stats.char_select_open || stats.club_dance_open || stats.club_cutscene_open {
         return;
     }
+    // Jazz band tip buttons are up: leave the cursor free so they can be clicked.
+    if stats.jazz_tip_open {
+        return;
+    }
     if let Ok(mut window) = window_q.get_single_mut() {
         if mouse_buttons.just_pressed(MouseButton::Left) && touches.iter().next().is_none() {
             window.cursor_options.grab_mode = CursorGrabMode::Locked;

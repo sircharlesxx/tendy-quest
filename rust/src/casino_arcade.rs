@@ -213,13 +213,14 @@ struct ArcadePromptUi;
 
 /// Jazz band tip tiers: (TW, button label, sound effect in index.html, solo length in seconds).
 /// Each tier plays a different trumpet solo; keep the lengths in sync with the phrases there.
-const JAZZ_TIPS: [(u32, &str, &str, f32); 6] = [
+const JAZZ_TIPS: [(u32, &str, &str, f32); 7] = [
     (5, "BEBOP BLUES", "jazz_solo", 8.3),
     (10, "THE SAINTS", "jazz_solo_saints", 12.6),
     (15, "PUTTIN' ON THE RITZ", "jazz_solo_ritz", 8.4),
     (20, "THE ENTERTAINER", "jazz_solo_entertainer", 10.2),
     (25, "MAMBO", "jazz_solo_mambo", 7.2),
     (30, "GEORGIA ON MY MIND", "jazz_solo_georgia", 13.5),
+    (35, "A BOOGIE-WOOGIE MESS AROUND", "jazz_solo_boogie", 8.5),
 ];
 
 /// Root of the jazz band's tip-button row (shown instead of the single arcade prompt).
@@ -1797,7 +1798,7 @@ fn spawn_jazz_tip_row(commands: &mut Commands, last_tip: usize) {
         .with_children(|root| {
             root.spawn((
                 Text::new(format!(
-                    "TIP THE JAZZ BAND - PICK A SOLO  ([F/E] = {} TW AGAIN)",
+                    "TIP THE JAZZ BAND: CLICK A TIP, OR [<] [>] TO PICK AND [F/E] TO TIP {} TW",
                     JAZZ_TIPS[last_tip.min(JAZZ_TIPS.len() - 1)].0
                 )),
                 TextFont { font_size: 13.0, ..default() },
@@ -1814,7 +1815,7 @@ fn spawn_jazz_tip_row(commands: &mut Commands, last_tip: usize) {
                 ..default()
             })
             .with_children(|row| {
-                for (i, (tw, song, _, _)) in JAZZ_TIPS.iter().enumerate() {
+                for (i, (tw, _, _, _)) in JAZZ_TIPS.iter().enumerate() {
                     row.spawn((
                         JazzTipBtn(i),
                         Button,
@@ -1839,11 +1840,6 @@ fn spawn_jazz_tip_row(commands: &mut Commands, last_tip: usize) {
                             TextFont { font_size: 14.0, ..default() },
                             TextColor(Color::WHITE),
                         ));
-                        b.spawn((
-                            Text::new(*song),
-                            TextFont { font_size: 10.5, ..default() },
-                            TextColor(Color::srgb(1.0, 0.88, 0.45)),
-                        ));
                     });
                 }
             });
@@ -1867,6 +1863,7 @@ fn update_arcade_proximity(
     jazz_row_q: Query<(), With<JazzTipRow>>,
     jazz_btn_q: Query<(&Interaction, &JazzTipBtn), Changed<Interaction>>,
 ) {
+    stats.jazz_tip_open = false;
     if !stats.in_casino_level || stats.casino_open || stats.arcade_open || help.open {
         for e in &prompt_q {
             commands.entity(e).despawn_recursive();
@@ -1900,9 +1897,34 @@ fn update_arcade_proximity(
             return;
         }
     }
+    stats.jazz_tip_open = kind == ArcadeKind::JazzBand;
     if kind == ArcadeKind::JazzBand {
+        // Free the cursor so the tip buttons can be clicked (camera mouse-look locks it)
+        if let Ok(mut win) = window_q.get_single_mut() {
+            if win.cursor_options.grab_mode != bevy::window::CursorGrabMode::None {
+                win.cursor_options.grab_mode = bevy::window::CursorGrabMode::None;
+                win.cursor_options.visible = true;
+            }
+        }
         if prompt_q.is_empty() || !jazz_shown {
             spawn_jazz_tip_row(&mut commands, arcade.jazz_last_tip);
+            return;
+        }
+        // [,] / [.] move the highlighted tip; the row is rebuilt to show it
+        let step: i32 = if keys.just_pressed(KeyCode::Comma) {
+            -1
+        } else if keys.just_pressed(KeyCode::Period) {
+            1
+        } else {
+            0
+        };
+        if step != 0 {
+            let n = JAZZ_TIPS.len() as i32;
+            arcade.jazz_last_tip = ((arcade.jazz_last_tip as i32 + step).rem_euclid(n)) as usize;
+            play_sfx("chip_bet");
+            for e in &prompt_q {
+                commands.entity(e).despawn_recursive();
+            }
             return;
         }
         let clicked = jazz_btn_q

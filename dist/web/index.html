@@ -1252,6 +1252,15 @@
               [24,1,80],[25.5,0.5,79],[26,1,77],[27,0.5,75],[28,2,77],[31,0.5,84],
               [32,3,84,0.94],[35.5,0.5,82],[36,1,80],[37.5,0.5,79],[38,4,77,0.95],
             ]},
+            // 35 TW: original 1950s boogie-woogie shuffle (Mess Around-era R&B feel), Bb, swung 8ths
+            jazz_solo_boogie: { step: 0.125, notes: [
+              [0,2,70,0.96],[2,1,74],[3,2,77],[5,1,79],[6,2,80],[8,1,79],[9,2,77],[11,1,74],
+              [12,3,74,0.94],[15,1,77],[16,5,82,0.95],
+              [24,2,75],[26,1,79],[27,2,82],[29,1,73],[30,2,72],[32,1,70],[33,2,67],[35,1,65],
+              [36,2,70,0.96],[38,1,74],[39,2,77],[41,1,80],[42,2,79],[44,1,77],[45,1,73],[46,3,74,0.95],
+              [48,2,72],[50,1,75],[51,2,77],[53,1,81],[54,2,82],[56,1,81],[57,2,77],[59,1,74],
+              [60,8,82,0.93],
+            ]},
             // 30 TW: Georgia on My Mind (Hoagy Carmichael, 1930), concert F, ballad
             jazz_solo_georgia: { step: 0.24, notes: [
               [0,1,69],[1,7,72,0.96],
@@ -4158,7 +4167,7 @@
       font-size: 0.83rem;
     }
   </style>
-<link rel="modulepreload" href="./tendy-quest-f75d8553e7325004.js" crossorigin="anonymous" integrity="sha384-yXWEiHxRQGtKq+4j43ugV88gsfGSB8qALps7ij0W2lHyyTeSUGWFY9wHvVOWO5SQ"><link rel="modulepreload" href="./snippets/tendy-quest-c026b4135f450439/inline0.js" crossorigin="anonymous" integrity="sha384-CogAU8z8AW1DByI1NNte7ZVW3l/E/hji6RPeeUGBI5oZVqpOj4ZjWta7UlqqlVHC"><link rel="preload" href="./tendy-quest-c3a06a99edb41c71_bg.wasm" crossorigin="anonymous" integrity="sha384-oVOJWHj6r4Oxc055L4N0/3cTd/YDBxrLcB3yKLPBFNEy4PND3MEUE4jsK9cDOSAv" as="fetch" type="application/wasm"></head>
+<link rel="modulepreload" href="./tendy-quest-f75d8553e7325004.js" crossorigin="anonymous" integrity="sha384-yXWEiHxRQGtKq+4j43ugV88gsfGSB8qALps7ij0W2lHyyTeSUGWFY9wHvVOWO5SQ"><link rel="modulepreload" href="./snippets/tendy-quest-c026b4135f450439/inline0.js" crossorigin="anonymous" integrity="sha384-CogAU8z8AW1DByI1NNte7ZVW3l/E/hji6RPeeUGBI5oZVqpOj4ZjWta7UlqqlVHC"><link rel="preload" href="./tendy-quest-360e450b44f7eca9_bg.wasm" crossorigin="anonymous" integrity="sha384-ZLQxDYIjNT22rgbm9kWIrNRLxICSZ2x5t4gThbmd50txdlYva1whrAsB8IHf+PLx" as="fetch" type="application/wasm"></head>
 <body>
   <div id="loading">
     <h1>TENDY QUEST</h1>
@@ -8514,7 +8523,7 @@
 <script type="module">
 import init, * as bindings from './tendy-quest-f75d8553e7325004.js';
 
-const wasm = await init({ module_or_path: './tendy-quest-c3a06a99edb41c71_bg.wasm' });
+const wasm = await init({ module_or_path: './tendy-quest-360e450b44f7eca9_bg.wasm' });
 
 
 window.wasmBindings = bindings;
