@@ -419,6 +419,8 @@ fn handle_weapon_input(
         || stats.casino_open
         || stats.arcade_open
         || stats.jazz_tip_open
+        || stats.casino_intro_playing
+        || stats.tarot_scene_playing
         || ragdoll.active()
     {
         return;

@@ -2313,7 +2313,7 @@ fn enter_pub_portal_cutscene(
             Transform::from_translation(PORTAL_STAGE + SAGE_SEAT),
             Visibility::Hidden,
         ))
-        .with_children(|s| spawn_sage_rig(s, &mut meshes, &mut materials));
+        .with_children(|s| spawn_sage_rig(s, &mut meshes, &mut materials, false));
 
     // Initial Beat 0 camera establishing shot
     if let Ok((mut c_tf, mut proj)) = cam_q.get_single_mut() {
@@ -2926,7 +2926,14 @@ fn exit_pub_portal_cutscene(
 /// Builds the cloaked sage (robe, hood, shadowed face with glowing green eyes, goatee, staff and
 /// a faint green glow) as children of `s`, +Z forward. Shared by the portal cutscene and the
 /// 8-bit spiral stairwell intro (`crate::spiral_intro`).
-pub(crate) fn spawn_sage_rig(s: &mut ChildBuilder, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>) {
+/// The hooded, bearded sage. `lantern` hangs a glowing green lantern from the top of his staff
+/// (the Hermit look used in the casino entrance cutscene); the Pub 217 scene leaves it off.
+pub(crate) fn spawn_sage_rig(
+    s: &mut ChildBuilder,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    lantern: bool,
+) {
     let sage_cloak = materials.add(StandardMaterial {
         base_color: Color::srgb(0.07, 0.06, 0.09),
         perceptual_roughness: 0.95,
@@ -3025,7 +3032,66 @@ pub(crate) fn spawn_sage_rig(s: &mut ChildBuilder, meshes: &mut Assets<Mesh>, ma
         // Staff
         s.spawn((
             Mesh3d(meshes.add(Cylinder::new(0.03, 2.1))),
-            MeshMaterial3d(sage_staff),
+            MeshMaterial3d(sage_staff.clone()),
             Transform::from_xyz(0.44, 1.05, 0.12),
         ));
+        if lantern {
+            // Crook at the top of the staff with a green lantern hanging from it
+            let iron = materials.add(StandardMaterial {
+                base_color: Color::srgb(0.10, 0.10, 0.09),
+                metallic: 0.6,
+                perceptual_roughness: 0.5,
+                ..default()
+            });
+            let lantern_glow = materials.add(StandardMaterial {
+                base_color: Color::srgb(0.45, 1.0, 0.45),
+                emissive: LinearRgba::rgb(3.0, 16.0, 3.5),
+                unlit: true,
+                ..default()
+            });
+            s.spawn((
+                Mesh3d(meshes.add(Cylinder::new(0.025, 0.34))),
+                MeshMaterial3d(sage_staff),
+                Transform::from_xyz(0.56, 2.15, 0.12).with_rotation(Quat::from_rotation_z(-1.2)),
+            ));
+            let lx = 0.70;
+            // Chain, cap, glowing glass and base
+            s.spawn((
+                Mesh3d(meshes.add(Cylinder::new(0.008, 0.16))),
+                MeshMaterial3d(iron.clone()),
+                Transform::from_xyz(lx, 2.12, 0.12),
+            ));
+            s.spawn((
+                Mesh3d(meshes.add(Cone { radius: 0.09, height: 0.08 })),
+                MeshMaterial3d(iron.clone()),
+                Transform::from_xyz(lx, 2.02, 0.12),
+            ));
+            s.spawn((
+                Mesh3d(meshes.add(Cuboid::new(0.13, 0.17, 0.13))),
+                MeshMaterial3d(lantern_glow),
+                Transform::from_xyz(lx, 1.895, 0.12),
+            ));
+            for (dx, dz) in [(-0.065_f32, -0.065_f32), (0.065, -0.065), (-0.065, 0.065), (0.065, 0.065)] {
+                s.spawn((
+                    Mesh3d(meshes.add(Cuboid::new(0.015, 0.19, 0.015))),
+                    MeshMaterial3d(iron.clone()),
+                    Transform::from_xyz(lx + dx, 1.895, 0.12 + dz),
+                ));
+            }
+            s.spawn((
+                Mesh3d(meshes.add(Cuboid::new(0.15, 0.025, 0.15))),
+                MeshMaterial3d(iron),
+                Transform::from_xyz(lx, 1.80, 0.12),
+            ));
+            s.spawn((
+                PointLight {
+                    color: Color::srgb(0.35, 1.0, 0.4),
+                    intensity: 60_000.0,
+                    range: 7.0,
+                    shadows_enabled: false,
+                    ..default()
+                },
+                Transform::from_xyz(lx, 1.9, 0.12),
+            ));
+        }
 }
