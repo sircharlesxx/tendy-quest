@@ -128,6 +128,8 @@ pub(crate) struct CasinoArt {
     pub(crate) chillary_portrait: Handle<Image>,   // Chillary Clinton dealer portrait
     pub(crate) poker_felt: Handle<Image>,          // Crimson 3 Card Poker table layout decal
     pub(crate) billary_portrait: Handle<Image>,    // Billary Clinton 3 Card Poker dealer portrait
+    pub(crate) sydney_topper: Handle<Image>,       // Sydney's Sweeney Slot cabinet topper
+    pub(crate) sydney_neon: Handle<Image>,         // Sydney's Sweeney Slot neon wall sign
     pub(crate) card_back: Handle<Image>,           // Royal crimson & gold card back
     pub(crate) card_faces: Vec<Handle<Image>>,     // 52 crisp playing card faces (suit * 13 + rank - 1)
     pub(crate) env_cubemap: Handle<Image>,         // Procedural neon-gold Casino IBL reflection cubemap
@@ -336,6 +338,155 @@ impl PxCanvas {
         }
         img
     }
+}
+
+/// 128x128 topper for Sydney's Sweeney Slot (`SYDNEY_CAB`): a glamorous platinum blonde with big
+/// side-swept waves, a wink, red lips, diamond earrings and a gold sequin dress, name banners.
+fn paint_sydney_topper() -> Image {
+    let mut c = PxCanvas::new(128, 128);
+    c.fill_grad([90, 10, 60], [200, 40, 110]);
+    for (x, y, r) in [(16.0_f32, 30.0_f32, 5.5_f32), (112.0, 34.0, 5.0), (18.0, 96.0, 4.5), (110.0, 92.0, 4.5)] {
+        c.sparkle(x, y, r, [255, 240, 200, 220]);
+    }
+    let hair = [250, 228, 150, 255];
+    let hair_hi = [255, 248, 210, 220];
+    let hair_lo = [214, 176, 92, 255];
+    // Big voluminous waves behind the face, swept to her right
+    c.ellipse(64.0, 62.0, 44.0, 42.0, hair);
+    c.ellipse(28.0, 84.0, 16.0, 30.0, hair);
+    c.ellipse(100.0, 88.0, 18.0, 30.0, hair);
+    c.ellipse(104.0, 104.0, 13.0, 14.0, hair);
+    for (x, y) in [(24.0_f32, 98.0_f32), (100.0, 74.0), (108.0, 100.0)] {
+        c.ellipse(x, y, 7.0, 3.0, hair_lo);
+    }
+    // Gold sequin dress & shoulders
+    let skin = [255, 222, 204, 255];
+    let skin_shade = [240, 192, 172, 255];
+    c.ellipse(64.0, 124.0, 38.0, 18.0, [222, 168, 48, 255]);
+    for k in 0..14 {
+        let x = 34.0 + k as f32 * 4.6;
+        c.circle(x, 114.0 + (k % 3) as f32 * 3.0, 1.2, [255, 244, 170, 255]);
+    }
+    c.rect(56, 86, 72, 106, skin);
+    c.ellipse(64.0, 94.0, 11.0, 5.0, skin_shade);
+    // Face
+    c.ellipse(64.0, 62.0, 26.0, 28.0, skin);
+    c.ellipse(64.0, 74.0, 21.0, 17.0, skin);
+    c.ellipse(46.0, 73.0, 6.5, 3.6, [255, 130, 150, 150]);
+    c.ellipse(82.0, 73.0, 6.5, 3.6, [255, 130, 150, 150]);
+    // Left eye open (smoky lid, blue iris), right eye a flirty wink
+    let (lx, ey) = (51.5_f32, 62.0_f32);
+    c.ellipse(lx, ey - 2.5, 8.0, 6.5, [150, 90, 130, 170]);
+    c.ellipse(lx, ey, 6.8, 6.4, [252, 252, 255, 255]);
+    c.ellipse(lx, ey + 0.5, 4.8, 5.2, [64, 150, 235, 255]);
+    c.ellipse(lx, ey + 1.2, 2.6, 3.0, [26, 20, 36, 255]);
+    c.circle(lx - 1.8, ey - 2.0, 1.8, [255, 255, 255, 255]);
+    c.line(lx - 8.0, ey - 5.5, lx + 7.0, ey - 6.5, 1.5, [36, 20, 30, 255]);
+    for k in 0..3 {
+        let x = lx - 7.0 - k as f32 * 1.4;
+        c.line(x + 2.0, ey - 5.0, x - 1.0, ey - 8.5 + k as f32, 0.8, [36, 20, 30, 255]);
+    }
+    let rx = 76.5_f32;
+    c.line(rx - 7.0, ey + 0.5, rx, ey + 3.0, 1.4, [36, 20, 30, 255]);
+    c.line(rx, ey + 3.0, rx + 7.0, ey + 0.5, 1.4, [36, 20, 30, 255]);
+    for k in 0..3 {
+        let x = rx + 2.0 + k as f32 * 2.2;
+        c.line(x, ey + 1.8, x + 2.0, ey + 4.5, 0.7, [36, 20, 30, 255]);
+    }
+    // Arched brows
+    c.line(lx - 7.0, ey - 11.0, lx + 6.0, ey - 12.5, 1.1, [168, 128, 70, 255]);
+    c.line(rx - 6.0, ey - 12.0, rx + 7.0, ey - 10.0, 1.1, [168, 128, 70, 255]);
+    // Nose, beauty mark, glossy red lips
+    c.circle(64.0, 71.0, 1.1, [222, 160, 146, 255]);
+    c.circle(76.0, 79.0, 1.0, [90, 50, 50, 255]);
+    c.ellipse(64.0, 80.5, 9.0, 3.6, [214, 24, 56, 255]);
+    c.ellipse(60.5, 79.0, 4.0, 2.4, [236, 40, 74, 255]);
+    c.ellipse(67.5, 79.0, 4.0, 2.4, [236, 40, 74, 255]);
+    c.ellipse(62.0, 81.5, 3.0, 1.0, [255, 150, 170, 200]);
+    // Side-swept bang over her right eye + crown shine
+    c.ellipse(78.0, 40.0, 26.0, 13.0, hair);
+    c.ellipse(90.0, 52.0, 12.0, 14.0, hair);
+    c.ellipse(46.0, 40.0, 14.0, 10.0, hair);
+    c.ellipse(70.0, 34.0, 16.0, 4.0, hair_hi);
+    c.ellipse(38.0, 66.0, 5.0, 16.0, hair);
+    // Diamond drop earrings
+    for x in [37.0_f32, 91.0] {
+        c.circle(x, 80.0, 1.6, [255, 255, 255, 255]);
+        c.line(x, 81.0, x, 86.0, 0.6, [230, 240, 255, 255]);
+        c.sparkle(x, 88.0, 4.0, [210, 240, 255, 255]);
+    }
+    // Name banners
+    c.rect(0, 0, 127, 19, [40, 4, 28, 220]);
+    c.text_centered("SYDNEY'S", 3, 2, [255, 222, 96, 255]);
+    c.rect(0, 112, 127, 127, [40, 4, 28, 220]);
+    c.text_centered("SWEENEY SLOT", 116, 1, [255, 190, 230, 255]);
+    c.border_frame(3, [255, 208, 86, 255]);
+    c.into_image()
+}
+
+/// 256x128 neon wall sign for Sydney's Sweeney Slot: glowing tube outline of a glam blonde's face
+/// (big waves, wink, red lips) beside SYDNEY'S / SWEENEY / SLOT. Transparent background.
+fn paint_sydney_neon() -> Image {
+    let mut c = PxCanvas::new(256, 128);
+    // Neon tube: soft wide halo, then a bright core
+    let tube = |c: &mut PxCanvas, pts: &[(f32, f32)], col: [u8; 3]| {
+        for w in pts.windows(2) {
+            c.line(w[0].0, w[0].1, w[1].0, w[1].1, 3.2, [col[0], col[1], col[2], 55]);
+        }
+        for w in pts.windows(2) {
+            c.line(w[0].0, w[0].1, w[1].0, w[1].1, 1.1, [col[0], col[1], col[2], 255]);
+        }
+        for w in pts.windows(2) {
+            c.line(w[0].0, w[0].1, w[1].0, w[1].1, 0.45, [255, 250, 245, 255]);
+        }
+    };
+    let arc = |cx: f32, cy: f32, rx: f32, ry: f32, a0: f32, a1: f32| -> Vec<(f32, f32)> {
+        (0..=24)
+            .map(|i| {
+                let a = a0 + (a1 - a0) * i as f32 / 24.0;
+                (cx + rx * a.cos(), cy + ry * a.sin())
+            })
+            .collect()
+    };
+    let gold = [255, 214, 90];
+    let pink = [255, 80, 200];
+    let red = [255, 40, 70];
+    let blue = [90, 200, 255];
+    // Backing panel so the tubes read against the wall
+    c.rect(2, 2, 253, 125, [24, 6, 30, 170]);
+    // Hair: big crown wave, then wavy fall down both sides (heavier on her right)
+    tube(&mut c, &arc(60.0, 58.0, 40.0, 42.0, PI * 1.05, PI * 1.95), gold);
+    tube(&mut c, &[(22.0, 54.0), (16.0, 72.0), (24.0, 86.0), (16.0, 100.0), (24.0, 114.0)], gold);
+    tube(&mut c, &[(98.0, 54.0), (106.0, 70.0), (98.0, 84.0), (108.0, 98.0), (100.0, 114.0)], gold);
+    tube(&mut c, &arc(76.0, 40.0, 22.0, 12.0, PI * 0.95, PI * 0.05), gold); // side-swept bang
+    // Face outline & chin
+    tube(&mut c, &arc(60.0, 64.0, 22.0, 32.0, 0.0, PI), pink);
+    tube(&mut c, &[(38.0, 54.0), (38.0, 64.0)], pink);
+    tube(&mut c, &[(82.0, 54.0), (82.0, 64.0)], pink);
+    // Open eye (left) and a wink (right)
+    tube(&mut c, &arc(50.0, 70.0, 7.0, 3.5, PI, PI * 2.0), blue);
+    tube(&mut c, &arc(50.0, 70.0, 7.0, 3.0, 0.0, PI), blue);
+    tube(&mut c, &arc(71.0, 69.0, 6.5, 3.5, 0.2, PI - 0.2), blue);
+    // Lips
+    tube(&mut c, &arc(60.0, 85.0, 8.0, 3.5, 0.0, PI), red);
+    tube(&mut c, &[(52.0, 85.0), (56.0, 82.0), (60.0, 83.5), (64.0, 82.0), (68.0, 85.0)], red);
+    // Neck & shoulders
+    tube(&mut c, &[(52.0, 96.0), (50.0, 108.0), (34.0, 118.0)], pink);
+    tube(&mut c, &[(68.0, 96.0), (70.0, 108.0), (86.0, 118.0)], pink);
+    // Lettering with a soft glow
+    let glow_text = |c: &mut PxCanvas, t: &str, x: i32, y: i32, sc: i32, col: [u8; 3]| {
+        for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+            c.text_at(t, x + dx, y + dy, sc, [col[0], col[1], col[2], 70]);
+        }
+        c.text_at(t, x, y, sc, [col[0], col[1], col[2], 255]);
+    };
+    glow_text(&mut c, "SYDNEY'S", 128, 16, 2, pink);
+    glow_text(&mut c, "SWEENEY", 130, 46, 2, pink);
+    glow_text(&mut c, "SLOT", 136, 78, 3, gold);
+    for k in 0..6 {
+        c.sparkle(132.0 + k as f32 * 21.0, 110.0, 3.0, [255, 240, 200, 230]);
+    }
+    c.into_image()
 }
 
 /// Paints a charming stylized portrait (`128x128` for cabinet toppers & showcase, or `64x64` reel tile).
@@ -1113,6 +1264,8 @@ fn setup_casino_textures(mut commands: Commands, mut images: ResMut<Assets<Image
         chillary_portrait,
         poker_felt: images.add(paint_poker_felt()),
         billary_portrait: images.add(paint_billary_portrait()),
+        sydney_topper: images.add(paint_sydney_topper()),
+        sydney_neon: images.add(paint_sydney_neon()),
         card_back,
         card_faces,
         env_cubemap: images.add(paint_casino_env_cubemap()),
@@ -1510,6 +1663,34 @@ fn enter_casino_play(
             ..default()
         })
     });
+    let sydney_screen_mat = materials.add(StandardMaterial {
+        base_color: Color::WHITE,
+        base_color_texture: Some(art.sydney_topper.clone()),
+        emissive: LinearRgba::rgb(1.2, 1.1, 1.25),
+        emissive_texture: Some(art.sydney_topper.clone()),
+        unlit: true,
+        ..default()
+    });
+    // Sydney's Sweeney Slot neon sign on the east wall, right behind her cabinet
+    {
+        let (cp, _) = slot_cab_pose(SYDNEY_CAB);
+        commands.spawn((
+            LevelEntity,
+            CasinoLevelEntity,
+            Mesh3d(meshes.add(Rectangle::new(5.2, 2.6))),
+            MeshMaterial3d(materials.add(StandardMaterial {
+                base_color: Color::WHITE,
+                base_color_texture: Some(art.sydney_neon.clone()),
+                emissive: LinearRgba::rgb(1.6, 1.4, 1.6),
+                emissive_texture: Some(art.sydney_neon.clone()),
+                alpha_mode: AlphaMode::Blend,
+                unlit: true,
+                ..default()
+            })),
+            Transform::from_translation(CASINO_LEVEL_ORIGIN + Vec3::new(21.9, 6.35, cp.z))
+                .with_rotation(Quat::from_rotation_y(-FRAC_PI_2)),
+        ));
+    }
     let portal_sign_mat = materials.add(StandardMaterial {
         base_color: Color::WHITE,
         base_color_texture: Some(art.return_portal_sign.clone()),
@@ -2302,6 +2483,8 @@ fn enter_casino_play(
         let body_mat = if buffalo { bronze_cab_mat.clone() } else { rose_cab_mat.clone() };
         let topper_mat = if buffalo {
             buffalo_screen_mat.clone()
+        } else if cab == SYDNEY_CAB {
+            sydney_screen_mat.clone()
         } else {
             lady_screen_mats[cab % 3].clone()
         };
@@ -3933,7 +4116,11 @@ fn update_casino_stations(
         return;
     };
 
-    let label = kind.prompt_text();
+    let label = if kind == CasinoStationKind::LuckyLadiesSlots && station_idx == SYDNEY_CAB {
+        "SYDNEY'S SWEENEY SLOT [F/E]"
+    } else {
+        kind.prompt_text()
+    };
     if prompt_q.is_empty() {
         commands
             .spawn((
@@ -5049,6 +5236,9 @@ const BJ_TABLES: [(Vec3, f32); 3] = [
 /// Index in `BJ_TABLES` of the 3 Card Poker table (left of the entrance).
 const POKER_TABLE: usize = 1;
 const SLOT_CABS: usize = 8;
+/// The Lucky Ladies cabinet re-skinned as "Sydney's Sweeney Slot" (same reels & payouts),
+/// second from the entrance on the east wall, with a neon sign on the wall behind it.
+const SYDNEY_CAB: usize = 6;
 const CARD_FLIGHT_SECS: f32 = 0.38;
 /// Table-local anchors (table faces +Z toward the player; Chillary stands at -Z).
 const BJ_SHOE_LOCAL: Vec3 = Vec3::new(-1.2, 1.46, -1.0);
@@ -5102,6 +5292,9 @@ fn select_slot_cab(game: &mut CasinoGameState, cab: usize) {
     game.slot_anticipation = false;
     game.slot_win_lines.clear();
     game.slot_last_win = 0;
+    if cab == SYDNEY_CAB {
+        game.slot_msg = "SYDNEY'S SWEENEY SLOT! Pick your TW bet and PULL LEVER [SPACE]!".to_string();
+    }
 }
 
 /// Offset and facing yaw of slot cabinet `i` (0..4 west Buffalo, 4..8 east Lucky Ladies).

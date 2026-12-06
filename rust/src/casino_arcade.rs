@@ -82,7 +82,7 @@ impl ArcadeKind {
             Self::ClawMachine => "TENDY CLAW MACHINE (5 TW) [F/E]",
             Self::Plinko => "PLINKO TOWER (5 TW) [F/E]",
             Self::Skeeball => "SKEEBALL ALLEY (5 TW / 3 BALLS) [F/E]",
-            Self::JazzBand => "TIP JAZZ BAND (5 TW) - TRUMPET SOLO! [F/E]",
+            Self::JazzBand => "TIP JAZZ BAND (5-30 TW) - PICK A TRUMPET SOLO! [F/E]",
             Self::RollerCoaster => "RIDE STARGATE COASTER (100,000 TW!) [F/E]",
         }
     }
@@ -152,6 +152,8 @@ struct ArcadeState {
     skee_cooldown: f32,
     // Jazz Band
     jazz_solo_timer: f32,
+    /// Index into `JAZZ_TIPS` that [F/E] repeats (the last tip button clicked).
+    jazz_last_tip: usize,
     // Stargate Coaster
     coaster_u: f32,
 }
@@ -186,6 +188,7 @@ impl Default for ArcadeState {
             skee_balls_left: 0,
             skee_cooldown: 0.0,
             jazz_solo_timer: 0.0,
+            jazz_last_tip: 0,
             coaster_u: 0.0,
         }
     }
@@ -207,6 +210,43 @@ struct ArcadeStationRing(ArcadeKind);
 
 #[derive(Component)]
 struct ArcadePromptUi;
+
+/// Jazz band tip tiers: (TW, button label, sound effect in index.html, solo length in seconds).
+/// Each tier plays a different trumpet solo; keep the lengths in sync with the phrases there.
+const JAZZ_TIPS: [(u32, &str, &str, f32); 6] = [
+    (5, "BEBOP BLUES", "jazz_solo", 8.3),
+    (10, "THE SAINTS", "jazz_solo_saints", 12.6),
+    (15, "PUTTIN' ON THE RITZ", "jazz_solo_ritz", 8.4),
+    (20, "THE ENTERTAINER", "jazz_solo_entertainer", 10.2),
+    (25, "MAMBO", "jazz_solo_mambo", 7.2),
+    (30, "GEORGIA ON MY MIND", "jazz_solo_georgia", 13.5),
+];
+
+/// Root of the jazz band's tip-button row (shown instead of the single arcade prompt).
+#[derive(Component)]
+struct JazzTipRow;
+
+/// One tip button; the value is an index into `JAZZ_TIPS`.
+#[derive(Component)]
+struct JazzTipBtn(usize);
+
+/// Pays `JAZZ_TIPS[tier]` and starts that solo.
+fn tip_jazz_band(stats: &mut PlayerStats, arcade: &mut ArcadeState, tier: usize) {
+    let (tw, song, sfx, secs) = JAZZ_TIPS[tier.min(JAZZ_TIPS.len() - 1)];
+    if stats.spend_tendy_wendies(tw) {
+        arcade.jazz_solo_timer = secs + 0.3;
+        arcade.jazz_last_tip = tier;
+        play_sfx(sfx);
+        stats.hint_text = format!("JAZZ SOLO! You tipped the band {} TW - the trumpet player plays {}!", tw, song);
+    } else {
+        play_sfx("hit");
+        stats.hint_text = format!(
+            "Need {} TW to tip for {}! (Cashier gives +25 TW below 25 TW)",
+            tw, song
+        );
+    }
+    stats.hint_bump = stats.hint_bump.wrapping_add(1);
+}
 
 #[derive(Component)]
 struct ArcadePromptButton;
@@ -1738,6 +1778,78 @@ fn spawn_casino_arcade_machines(
     }
 }
 
+/// Bottom-centre row of jazz band tip buttons (5-30 TW), each with its song name.
+fn spawn_jazz_tip_row(commands: &mut Commands, last_tip: usize) {
+    commands
+        .spawn((
+            ArcadePromptUi,
+            JazzTipRow,
+            Node {
+                position_type: PositionType::Absolute,
+                bottom: Val::Px(66.0),
+                width: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(5.0),
+                ..default()
+            },
+        ))
+        .with_children(|root| {
+            root.spawn((
+                Text::new(format!(
+                    "TIP THE JAZZ BAND - PICK A SOLO  ([F/E] = {} TW AGAIN)",
+                    JAZZ_TIPS[last_tip.min(JAZZ_TIPS.len() - 1)].0
+                )),
+                TextFont { font_size: 13.0, ..default() },
+                TextColor(Color::srgb(0.75, 0.95, 1.0)),
+            ));
+            root.spawn(Node {
+                flex_direction: FlexDirection::Row,
+                flex_wrap: FlexWrap::Wrap,
+                justify_content: JustifyContent::Center,
+                column_gap: Val::Px(6.0),
+                row_gap: Val::Px(6.0),
+                max_width: Val::Px(900.0),
+                padding: UiRect::horizontal(Val::Px(10.0)),
+                ..default()
+            })
+            .with_children(|row| {
+                for (i, (tw, song, _, _)) in JAZZ_TIPS.iter().enumerate() {
+                    row.spawn((
+                        JazzTipBtn(i),
+                        Button,
+                        Node {
+                            flex_direction: FlexDirection::Column,
+                            align_items: AlignItems::Center,
+                            padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
+                            border: UiRect::all(Val::Px(if i == last_tip { 3.0 } else { 1.5 })),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb(0.14, 0.24, 0.50)),
+                        BorderColor(if i == last_tip {
+                            Color::srgb(1.0, 0.86, 0.34)
+                        } else {
+                            Color::srgb(0.35, 0.92, 1.0)
+                        }),
+                        BorderRadius::all(Val::Px(9.0)),
+                    ))
+                    .with_children(|b| {
+                        b.spawn((
+                            Text::new(format!("{} TW", tw)),
+                            TextFont { font_size: 14.0, ..default() },
+                            TextColor(Color::WHITE),
+                        ));
+                        b.spawn((
+                            Text::new(*song),
+                            TextFont { font_size: 10.5, ..default() },
+                            TextColor(Color::srgb(1.0, 0.88, 0.45)),
+                        ));
+                    });
+                }
+            });
+        });
+}
+
 fn update_arcade_proximity(
     mut commands: Commands,
     keys: Res<ButtonInput<KeyCode>>,
@@ -1752,6 +1864,8 @@ fn update_arcade_proximity(
     btn_q: Query<&Interaction, (Changed<Interaction>, With<ArcadePromptButton>)>,
     mut text_q: Query<&mut Text, With<ArcadePromptText>>,
     mut window_q: Query<&mut Window, With<bevy::window::PrimaryWindow>>,
+    jazz_row_q: Query<(), With<JazzTipRow>>,
+    jazz_btn_q: Query<(&Interaction, &JazzTipBtn), Changed<Interaction>>,
 ) {
     if !stats.in_casino_level || stats.casino_open || stats.arcade_open || help.open {
         for e in &prompt_q {
@@ -1775,11 +1889,38 @@ fn update_arcade_proximity(
         }
         return;
     };
-    // While the trumpet solo plays, keep the tip prompt off screen so it doesn't cover the
-    // "JAZZ SOLO!" hint (it sits just above the prompt); it returns when the solo ends.
-    if kind == ArcadeKind::JazzBand && arcade.jazz_solo_timer > 0.0 {
+    // The jazz band gets a row of tip buttons instead of the single prompt. While a solo plays
+    // the row stays off screen so it doesn't cover the "JAZZ SOLO!" hint just above it.
+    let jazz_shown = !jazz_row_q.is_empty();
+    if (kind == ArcadeKind::JazzBand) != jazz_shown || (kind == ArcadeKind::JazzBand && arcade.jazz_solo_timer > 0.0) {
         for e in &prompt_q {
             commands.entity(e).despawn_recursive();
+        }
+        if kind == ArcadeKind::JazzBand && arcade.jazz_solo_timer > 0.0 {
+            return;
+        }
+    }
+    if kind == ArcadeKind::JazzBand {
+        if prompt_q.is_empty() || !jazz_shown {
+            spawn_jazz_tip_row(&mut commands, arcade.jazz_last_tip);
+            return;
+        }
+        let clicked = jazz_btn_q
+            .iter()
+            .find(|(i, _)| **i == Interaction::Pressed)
+            .map(|(_, b)| b.0);
+        let tier = if let Some(t) = clicked {
+            Some(t)
+        } else if keys.just_pressed(KeyCode::KeyF) || keys.just_pressed(KeyCode::KeyE) {
+            Some(arcade.jazz_last_tip)
+        } else {
+            None
+        };
+        if let Some(t) = tier {
+            for e in &prompt_q {
+                commands.entity(e).despawn_recursive();
+            }
+            tip_jazz_band(&mut stats, &mut arcade, t);
         }
         return;
     }
@@ -1853,18 +1994,6 @@ fn update_arcade_proximity(
 
     for e in &prompt_q {
         commands.entity(e).despawn_recursive();
-    }
-    if kind == ArcadeKind::JazzBand {
-        if stats.spend_tendy_wendies(5) {
-            arcade.jazz_solo_timer = 8.5;
-            play_sfx("jazz_solo");
-            stats.hint_text = "JAZZ SOLO! You tipped the band 5 TW - the trumpet player rips a brass solo!".to_string();
-        } else {
-            play_sfx("hit");
-            stats.hint_text = "Need 5 TW to tip the Jazz Band! (Cashier gives +25 TW below 25 TW)".to_string();
-        }
-        stats.hint_bump = stats.hint_bump.wrapping_add(1);
-        return;
     }
     if kind == ArcadeKind::RollerCoaster {
         if stats.spend_tendy_wendies(coaster_cost) {
