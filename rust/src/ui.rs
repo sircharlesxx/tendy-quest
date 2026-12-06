@@ -510,8 +510,15 @@ fn objective_line(stats: &PlayerStats) -> String {
             .to_string();
     }
     if stats.in_casino_level {
-        return "> TENDY PALACE CASINO: Find the 8 lost tarot cards | Blackjack, 3 Card Poker, Slots & Arcade (TW)"
-            .to_string();
+        let n = stats.tarot_cards_found;
+        return if n >= crate::tarot::TAROT_QUEST_CARDS {
+            "> TENDY PALACE CASINO: All 6 tarot cards found! The Stargate Coaster is open (arcade wing)".to_string()
+        } else {
+            format!(
+                "> TENDY PALACE CASINO: Find the 6 lost tarot cards ({}/6) | Blackjack, 3 Card Poker, Slots",
+                n
+            )
+        };
     }
     if stats.in_city {
         if stats.free_roam {

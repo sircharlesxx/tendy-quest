@@ -1997,7 +1997,13 @@ fn update_arcade_proximity(
     let in_club_peers = sq[5];
     let online_players = net.online_player_count().saturating_sub(in_club_peers).max(1);
     let coaster_cost = coaster_ride_cost(online_players);
-    let label: String = if kind == ArcadeKind::RollerCoaster {
+    let coaster_locked = stats.tarot_cards_found < crate::tarot::TAROT_QUEST_CARDS;
+    let label: String = if kind == ArcadeKind::RollerCoaster && coaster_locked {
+        format!(
+            "STARGATE COASTER LOCKED: FIND THE 6 TAROT CARDS ({}/6)",
+            stats.tarot_cards_found
+        )
+    } else if kind == ArcadeKind::RollerCoaster {
         if online_players > 1 {
             format!(
                 "RIDE STARGATE COASTER ({} TW - {} ONLINE PLAYERS!) [F/E]",
@@ -2065,6 +2071,15 @@ fn update_arcade_proximity(
     }
     if kind == ArcadeKind::JazzBand {
         open_jazz_tip_menu(&mut commands, &mut stats, &mut virtual_time, &mut window_q);
+        return;
+    }
+    if kind == ArcadeKind::RollerCoaster && coaster_locked {
+        play_sfx("hack_deny");
+        stats.hint_text = format!(
+            "The Stargate Coaster won't budge. Find all 6 tarot cards first ({}/6).",
+            stats.tarot_cards_found
+        );
+        stats.hint_bump = stats.hint_bump.wrapping_add(1);
         return;
     }
     if kind == ArcadeKind::RollerCoaster {

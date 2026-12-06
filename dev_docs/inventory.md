@@ -96,7 +96,6 @@ Current items:
 | Tarot: The Emperor | Bag | — | Winning a Blackjack double down |
 | Tarot: The Star | Bag | — | Sweeney's Jackpot (3 blondes) on Sydney's Sweeney Slot |
 | Tarot: The Tower | Bag | — | Buffalo Jackpot (3 Wild Buffalo) on a Buffalo Stampede slot |
-| Tarot: The Devil / The Moon | Bag | — | Not obtainable yet |
 
 The **Ranch Shield** is deliberately *not* an inventory item: it's a status pickup that blocks the
 next hit.

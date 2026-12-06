@@ -13,7 +13,8 @@
 //! - **Buffalo Stampede slots:** three Wild Buffalo across the centre (the Buffalo Jackpot, also
 //!   1 in 20 spins until found) wins The Tower, with the same jackpot party at that machine once
 //!   the buffalo stampede has run.
-//! - The Devil and The Moon exist in the catalog but aren't obtainable yet.
+//! - All six found (`TAROT_QUEST_CARDS`) unlocks the Stargate Coaster. The Devil and The Moon
+//!   have card art (`CasinoArt::tarot_cards`) but aren't in the catalog or the quest.
 //!
 //! The games raise `TarotTrigger`s through `casino::CasinoTarotLink`; this module turns new ones
 //! into `DiscoverItem` events and plays the scenes. While a scene runs,
@@ -49,7 +50,7 @@ impl Plugin for TarotPlugin {
     }
 }
 
-/// Item ids in `items.json`, in `CasinoArt::tarot_cards` order.
+/// Card ids in `CasinoArt::tarot_cards` order (Devil and Moon are art only, not in items.json).
 pub const TAROT_CARDS: [&str; 8] = [
     "tarot_magician",
     "tarot_fool",
@@ -60,6 +61,10 @@ pub const TAROT_CARDS: [&str; 8] = [
     "tarot_tower",
     "tarot_moon",
 ];
+/// Cards in the quest (Magician, Fool, Wheel of Fortune, Emperor, Star, Tower); finding all of
+/// them unlocks the Stargate Coaster (`casino_arcade.rs`).
+pub const TAROT_QUEST_CARDS: u8 = 6;
+const QUEST: [usize; 6] = [0, 1, 2, 3, 4, 6];
 const MAGICIAN: usize = 0;
 const FOOL: usize = 1;
 const WHEEL: usize = 2;
@@ -159,6 +164,10 @@ struct TarotScenes {
     /// Lights dimmed for the queen moment: (light, original intensity), and the ambient level.
     dimmed: Vec<(Entity, f32)>,
     ambient_orig: Option<f32>,
+    /// Quest cards found as of last frame (`None` until first counted), and a pending
+    /// "Stargate Coaster unlocked" announcement for when the scenes finish.
+    last_count: Option<u8>,
+    announce_unlock: bool,
 }
 
 #[derive(Component)]
@@ -246,9 +255,25 @@ fn debug_tarot_scene_link(time: Res<Time<Real>>, mut scenes: ResMut<TarotScenes>
 fn process_tarot_triggers(
     mut link: ResMut<CasinoTarotLink>,
     mut scenes: ResMut<TarotScenes>,
+    mut stats: ResMut<PlayerStats>,
     eq: Res<Equipment>,
     mut discover: EventWriter<DiscoverItem>,
 ) {
+    // Quest progress (drives the objective line and the Stargate Coaster lock)
+    let count = QUEST.iter().filter(|&&c| found(&eq, &scenes, c)).count() as u8;
+    if stats.tarot_cards_found != count {
+        stats.tarot_cards_found = count;
+    }
+    if count >= TAROT_QUEST_CARDS && scenes.last_count.is_some_and(|c| c < TAROT_QUEST_CARDS) {
+        scenes.announce_unlock = true;
+    }
+    scenes.last_count = Some(count);
+    if scenes.announce_unlock && scenes.current.is_none() && scenes.queue.is_empty() {
+        scenes.announce_unlock = false;
+        stats.hint_text = "ALL 6 TAROT CARDS FOUND! The Stargate Coaster is unlocked!".to_string();
+        stats.hint_bump = stats.hint_bump.wrapping_add(1);
+        play_sfx("slot_jackpot");
+    }
     link.sweeney_found = found(&eq, &scenes, STAR);
     link.buffalo_found = found(&eq, &scenes, TOWER);
     if link.queue.is_empty() {

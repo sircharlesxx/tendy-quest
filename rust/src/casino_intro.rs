@@ -5,7 +5,7 @@
 //! The wooden stairwell door on the south wall (`casino.rs`, `CasinoEntranceDoor`) swings open and
 //! Stan, TJ, Nate, Glenn and Derek file out onto the red carpet. The hooded, bearded sage (same rig
 //! as Pub 217, now with a green lantern on his staff) walks up and welcomes them, sets the quest
-//! (8 tarot cards unlock the Stargate Coaster guardian) and grants 1,000 Tendy Wendies of free
+//! (6 tarot cards unlock the Stargate Coaster) and grants 1,000 Tendy Wendies of free
 //! play, then walks toward the centre Blackjack table and fades away. Hold Enter / Start to skip.
 //!
 //! While it runs, `PlayerStats::casino_intro_playing` keeps player input, HUD, prompts, weapons,
@@ -42,8 +42,8 @@ const BEATS: [(&str, &str, &str, f32); 13] = [
     ("", "", "", 3.4), // the sage approaches
     ("MYSTERIOUS SAGE", "Welcome, travelers... to the Tendy Palace Casino.", "sage", 3.2),
     ("MYSTERIOUS SAGE", "Many have descended those stairs. Few have ever climbed back out.", "sage", 3.8),
-    ("MYSTERIOUS SAGE", "Scattered across this floor lie eight tarot cards, lost long ago to the House.", "sage", 4.2),
-    ("MYSTERIOUS SAGE", "Find all eight. Bring them together... and the path to the Stargate Coaster shall open.", "sage", 4.6),
+    ("MYSTERIOUS SAGE", "Scattered across this floor lie six tarot cards, lost long ago to the House.", "sage", 4.2),
+    ("MYSTERIOUS SAGE", "Find all six. Bring them together... and the path to the Stargate Coaster shall open.", "sage", 4.6),
     ("MYSTERIOUS SAGE", "But the Coaster does not carry the unworthy. A guardian waits there. Defeat it, and you may leave this place.", "sage", 5.4),
     ("MYSTERIOUS SAGE", "Heed me well. Nothing here is as it seems. Smiles hide teeth... and the House always watches.", "sage", 5.0),
     ("MYSTERIOUS SAGE", "Take this. One thousand Tendy Wendies in free play from an old friend. Spend them wisely.", "sage", 4.6),
@@ -268,7 +268,7 @@ fn update_casino_intro(
                 virtual_time.unpause();
             }
             stats.hint_text = format!(
-                "FIND THE 8 LOST TAROT CARDS! The Sage granted you {} TW of free play.",
+                "FIND THE 6 LOST TAROT CARDS! The Sage granted you {} TW of free play.",
                 FREE_PLAY_TW
             );
             stats.hint_bump = stats.hint_bump.wrapping_add(1);

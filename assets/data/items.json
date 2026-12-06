@@ -174,24 +174,10 @@
       "ac": 0
     },
     {
-      "id": "tarot_devil",
-      "name": "Tarot: The Devil",
-      "kind": "tarot",
-      "description": "Scales beneath the pearls. Smiles hide teeth.",
-      "ac": 0
-    },
-    {
       "id": "tarot_tower",
       "name": "Tarot: The Tower",
       "kind": "tarot",
       "description": "Lightning strikes the tallest stack of chips. Fortunes fall fast.",
-      "ac": 0
-    },
-    {
-      "id": "tarot_moon",
-      "name": "Tarot: The Moon",
-      "kind": "tarot",
-      "description": "Nothing is as it seems under this light. Watch the eye in the sky.",
       "ac": 0
     }
   ]

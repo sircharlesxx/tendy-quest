@@ -135,6 +135,8 @@ pub struct PlayerStats {
     pub casino_intro_playing: bool,
     /// A tarot card cutscene (dealer hand-over / Sweeney jackpot party) is running (`tarot.rs`).
     pub tarot_scene_playing: bool,
+    /// Casino tarot quest cards in the inventory (0..=6); 6 unlocks the Stargate Coaster.
+    pub tarot_cards_found: u8,
     /// True while playing one of the 3D physics arcade machines (`casino_arcade.rs`).
     pub arcade_open: bool,
     /// One-frame grace flag set when closing the casino/bartender modal so Esc doesn't also open Pause.
@@ -301,6 +303,7 @@ impl Default for PlayerStats {
             casino_intro_pending: false,
             casino_intro_playing: false,
             tarot_scene_playing: false,
+            tarot_cards_found: 0,
             arcade_open: false,
             casino_esc_grace: false,
             in_casino_level: false,
