@@ -5877,8 +5877,8 @@ fn update_chillary_dealers(
 ) {
     let t = time.elapsed_secs();
     for (p, mut tf) in &mut q {
-        // Billary's victory sax dance (tarot.rs) drives his rig itself
-        if p.table_idx == POKER_TABLE && crate::tarot::billary_dancing() {
+        // A tarot scene (Billary's sax dance, Chillary's dark queen) drives this rig itself
+        if crate::tarot::dealer_staged(p.table_idx) {
             continue;
         }
         let ph = p.table_idx as f32 * 1.7;

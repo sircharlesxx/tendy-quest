@@ -21,7 +21,7 @@
 
 use std::collections::{HashSet, VecDeque};
 use std::f32::consts::TAU;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use bevy::prelude::*;
 
@@ -77,21 +77,28 @@ const STRAIGHT_UNCOVERED: &str = "A straight was uncovered!";
 const BILLARY_AFTER_SAX: &str = "You've done well to defeat my juicy saxophone. You may wish to find my wife's Blackjack table, two cards exist there. My favorite, however, is Sweeney's slot... giggity. Seek one tarot card there.";
 const CHILLARY_FIRST: &str = "You little bastard, you'd do well to watch yourself. The eye is watching... take this.";
 const CHILLARY_SECOND: &str = "You've uncovered another tarot card. Beware the Buffalo Stampede... they hide a tarot card.";
+/// Chillary's dark-queen moment on her table (second Blackjack card).
+const QUEEN_LINE: &str = "You shall have a new queen!!";
 const SWEENEY_LINE: &str = "You found a tarot card in Sweeney's slot! Congratulations!!";
 const BUFFALO_LINE: &str = "You found a tarot card in the Buffalo Stampede! Congratulations!!";
 
-/// Billary's victory sax solo: walk out from behind the table, then dance while the solo plays.
-const SAX_WALK_SECS: f32 = 0.9;
+/// Billary's victory sax solo: hop up onto the table, then dance while the solo plays.
+const HOP_SECS: f32 = 0.9;
 const SAX_SOLO_SECS: f32 = 7.6;
-/// Where Billary dances: beside his table (table-local), clear of the felt so the dance is seen.
-const SAX_SPOT: Vec3 = Vec3::new(3.4, 0.0, 0.3);
+/// Chillary's dark-queen moment: hop up, lights die, lightning, "You shall have a new queen!!".
+const QUEEN_SECS: f32 = 6.2;
+/// Dealers stand here (table-local) behind the table, and here up on the felt facing the player.
 const DEALER_SPOT: Vec3 = Vec3::new(0.0, 0.0, -2.05);
+const TABLE_TOP: Vec3 = Vec3::new(0.0, 1.30, 0.15);
+/// Lightning strikes (seconds into the queen moment).
+const STRIKES: [f32; 5] = [0.9, 2.2, 3.0, 4.4, 5.3];
 
-static BILLARY_DANCING: AtomicBool = AtomicBool::new(false);
+/// Card table whose dealer rig a scene is driving (`usize::MAX` = none).
+static STAGED_TABLE: AtomicUsize = AtomicUsize::new(usize::MAX);
 
-/// True while Billary's sax dance owns his rig (casino.rs skips its idle dealer animation).
-pub fn billary_dancing() -> bool {
-    BILLARY_DANCING.load(Ordering::Relaxed)
+/// True while a tarot scene owns the dealer rig at `table` (casino.rs skips its idle animation).
+pub fn dealer_staged(table: usize) -> bool {
+    STAGED_TABLE.load(Ordering::Relaxed) == table
 }
 
 /// Seconds after the winning hand before the scene starts (so the result is seen first).
@@ -115,16 +122,20 @@ struct Scene {
     line: &'static str,
     /// Spoken first (Billary: "A flush / straight was uncovered!"), then `line`.
     intro: Option<&'static str>,
-    /// Billary's second card: sax solo + dance, then `BILLARY_AFTER_SAX`.
+    /// Billary's second card: sax solo + dance on his table, then `BILLARY_AFTER_SAX`.
     sax: bool,
+    /// Chillary's second card: she leaps onto her table as a dark queen first (`QUEEN_LINE`).
+    queen: bool,
 }
 
-/// Scene phase: the dealer's line, the sax solo, then the closing line.
+/// Scene phase: the dealer's line, the sax solo, then the closing line (Billary); or the dark
+/// queen moment, then her line (Chillary).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase {
     Line,
     Sax,
     AfterSax,
+    Queen,
 }
 
 impl Default for Phase {
@@ -145,10 +156,21 @@ struct TarotScenes {
     party_t: f32,
     /// We paused `Time<Virtual>` for the scene (so we only unpause what we paused).
     paused_game: bool,
+    /// Lights dimmed for the queen moment: (light, original intensity), and the ambient level.
+    dimmed: Vec<(Entity, f32)>,
+    ambient_orig: Option<f32>,
 }
 
 #[derive(Component)]
 struct TarotOverlay;
+
+/// Lightning bolts / flash light / cold glow for Chillary's queen moment.
+#[derive(Component)]
+struct QueenFx {
+    /// Bolt index (shown on its strike), or `None` for the lights.
+    bolt: Option<usize>,
+    flash: bool,
+}
 
 #[derive(Component)]
 struct TarotCardImage;
@@ -208,12 +230,12 @@ fn debug_tarot_scene_link(time: Res<Time<Real>>, mut scenes: ResMut<TarotScenes>
     }
     *w = -1.0;
     let scene = match crate::audio::url_param("tarot_scene").as_str() {
-        "billary1" => Scene { who: Who::Billary, card: MAGICIAN, line: BILLARY_FIRST, intro: Some(FLUSH_UNCOVERED), sax: false },
-        "billary2" => Scene { who: Who::Billary, card: FOOL, line: BILLARY_SECOND, intro: Some(STRAIGHT_UNCOVERED), sax: true },
-        "chillary1" => Scene { who: Who::Chillary { table: 0 }, card: WHEEL, line: CHILLARY_FIRST, intro: None, sax: false },
-        "chillary2" => Scene { who: Who::Chillary { table: 0 }, card: EMPEROR, line: CHILLARY_SECOND, intro: None, sax: false },
-        "sweeney" => Scene { who: Who::SlotParty { cab: SYDNEY_CAB }, card: STAR, line: SWEENEY_LINE, intro: None, sax: false },
-        "buffalo" => Scene { who: Who::SlotParty { cab: 1 }, card: TOWER, line: BUFFALO_LINE, intro: None, sax: false },
+        "billary1" => Scene { who: Who::Billary, card: MAGICIAN, line: BILLARY_FIRST, intro: Some(FLUSH_UNCOVERED), sax: false, queen: false },
+        "billary2" => Scene { who: Who::Billary, card: FOOL, line: BILLARY_SECOND, intro: Some(STRAIGHT_UNCOVERED), sax: true, queen: false },
+        "chillary1" => Scene { who: Who::Chillary { table: 0 }, card: WHEEL, line: CHILLARY_FIRST, intro: None, sax: false, queen: false },
+        "chillary2" => Scene { who: Who::Chillary { table: 0 }, card: EMPEROR, line: CHILLARY_SECOND, intro: None, sax: false, queen: true },
+        "sweeney" => Scene { who: Who::SlotParty { cab: SYDNEY_CAB }, card: STAR, line: SWEENEY_LINE, intro: None, sax: false, queen: false },
+        "buffalo" => Scene { who: Who::SlotParty { cab: 1 }, card: TOWER, line: BUFFALO_LINE, intro: None, sax: false, queen: false },
         _ => return,
     };
     scenes.delay = 0.0;
@@ -249,6 +271,7 @@ fn process_tarot_triggers(
                     line: if both { BILLARY_SECOND } else { BILLARY_FIRST },
                     intro: Some(if card == MAGICIAN { FLUSH_UNCOVERED } else { STRAIGHT_UNCOVERED }),
                     sax: both,
+                    queen: false,
                 }
             }
             WHEEL | EMPEROR => {
@@ -259,6 +282,7 @@ fn process_tarot_triggers(
                     line: if both { CHILLARY_SECOND } else { CHILLARY_FIRST },
                     intro: None,
                     sax: false,
+                    queen: both,
                 }
             }
             _ => Scene {
@@ -267,6 +291,7 @@ fn process_tarot_triggers(
                 line: if card == TOWER { BUFFALO_LINE } else { SWEENEY_LINE },
                 intro: None,
                 sax: false,
+                queen: false,
             },
         };
         if scenes.queue.is_empty() && scenes.current.is_none() {
@@ -289,13 +314,20 @@ fn run_tarot_scene(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut cam_q: Query<(&mut Transform, &mut Projection), With<Camera3d>>,
-    mut casino_ui_q: Query<&mut Visibility, With<CasinoUiRoot>>,
-    overlay_q: Query<Entity, With<TarotOverlay>>,
-    mut card_img_q: Query<&mut Node, With<TarotCardImage>>,
-    party_q: Query<Entity, Or<(With<PartyActor>, With<PartyLight>, With<SaxProp>)>>,
-    mut line_q: Query<&mut Text, With<TarotLineText>>,
+    mut casino_ui_q: Query<&mut Visibility, (With<CasinoUiRoot>, Without<QueenFx>)>,
+    (overlay_q, mut card_img_q, party_q, mut line_q): (
+        Query<Entity, With<TarotOverlay>>,
+        Query<&mut Node, With<TarotCardImage>>,
+        Query<Entity, Or<(With<PartyActor>, With<PartyLight>, With<SaxProp>, With<QueenFx>)>>,
+        Query<&mut Text, With<TarotLineText>>,
+    ),
     mut rig_q: Query<(Entity, &ChillaryDealerPart, &mut Transform), Without<Camera3d>>,
     mut virtual_time: ResMut<Time<Virtual>>,
+    (mut light_q, mut fx_q, mut ambient): (
+        Query<(Entity, &mut PointLight), (Without<QueenFx>, Without<PartyLight>)>,
+        Query<(&QueenFx, &mut Visibility, Option<&mut PointLight>), Without<CasinoUiRoot>>,
+        ResMut<AmbientLight>,
+    ),
 ) {
     let (Some(art), Some(fx)) = (art, fx) else {
         return;
@@ -314,7 +346,7 @@ fn run_tarot_scene(
         let scene = scenes.queue.pop_front().expect("checked non-empty");
         scenes.current = Some((scene, 0.0));
         scenes.party_t = 0.0;
-        scenes.phase = Phase::Line;
+        scenes.phase = if scene.queen { Phase::Queen } else { Phase::Line };
         scenes.phase_t = 0.0;
         stats.tarot_scene_playing = true;
         crate::skip::set_inline_cutscene(true);
@@ -326,12 +358,15 @@ fn run_tarot_scene(
             Who::Chillary { .. } => ("CHILLARY CLINTON", "chillary", Some(art.chillary_portrait.clone())),
             Who::SlotParty { .. } => ("NARRATOR", "narrator", None),
         };
-        let spoken = match scene.intro {
-            Some(intro) => format!("{} {}", intro, scene.line),
-            None => scene.line.to_string(),
+        let spoken = if scene.queen {
+            QUEEN_LINE.to_string()
+        } else {
+            match scene.intro {
+                Some(intro) => format!("{} {}", intro, scene.line),
+                None => scene.line.to_string(),
+            }
         };
         spawn_overlay(&mut commands, speaker, &spoken, portrait, art.tarot_cards[scene.card].clone());
-        speak_voice(&spoken, voice);
         // The game world pauses behind the scene (the scene runs on real time)
         if !virtual_time.is_paused() {
             virtual_time.pause();
@@ -341,8 +376,26 @@ fn run_tarot_scene(
             spawn_party(&mut commands, &mut meshes, &mut materials, cab);
             play_sfx("slot_jackpot");
             play_sfx("coin_win");
+            speak_voice(&spoken, voice);
+        } else if let (true, Who::Chillary { table }) = (scene.queen, scene.who) {
+            // The lights die, a cold glow rises, and the sky behind her cracks open
+            STAGED_TABLE.store(table, Ordering::Relaxed);
+            scenes.dimmed = light_q
+                .iter_mut()
+                .map(|(e, mut l)| {
+                    let orig = l.intensity;
+                    l.intensity *= 0.08;
+                    (e, orig)
+                })
+                .collect();
+            scenes.ambient_orig = Some(ambient.brightness);
+            ambient.brightness *= 0.1;
+            spawn_queen_fx(&mut commands, &mut meshes, &mut materials, table);
+            play_sfx("ethereal_boom");
+            speak_voice(&spoken, voice);
         } else {
             play_sfx("card_flip");
+            speak_voice(&spoken, voice);
         }
         return;
     }
@@ -364,15 +417,48 @@ fn run_tarot_scene(
         node.height = Val::Px(192.0 * pop);
     }
 
+    // ---- Dealer up on the table: Billary's sax dance, Chillary's dark queen ----
+    let staged = match (scene.who, phase) {
+        (Who::Billary, Phase::Sax | Phase::AfterSax) => Some(POKER_TABLE),
+        (Who::Chillary { table }, _) if scene.queen => Some(table),
+        _ => None,
+    };
+    if let Some(table) = staged {
+        stage_dealer(&mut rig_q, table, phase, pt);
+    }
+
     // ---- Camera ----
-    let (cam_pos, look, fov) = match scene.who {
-        Who::Billary if phase != Phase::Line => {
+    let (cam_pos, look, fov) = match (scene.who, phase) {
+        // Party-mode close-up of Billary on the felt: pulses in and out on the beat
+        (Who::Billary, Phase::Sax) => {
             let (tp, tr) = card_table_world(POKER_TABLE);
-            let spot = tp + tr * (SAX_SPOT * 1.0);
-            let sway = (pt * 0.3).sin() * 0.6;
-            (spot + tr * Vec3::new(-1.0 + sway, 2.3, 4.6), spot + Vec3::Y * 1.5, 0.7)
+            let breathe = 0.5 + 0.5 * (pt * TAU * 0.35).sin();
+            let beat = (pt * TAU * 2.6).sin();
+            let dist = 3.9 - 1.3 * breathe;
+            (
+                tp + tr * Vec3::new((pt * 0.5).sin() * 0.5, 2.6 + 0.2 * breathe, TABLE_TOP.z + dist),
+                tp + tr * Vec3::new(0.0, TABLE_TOP.y + 1.55, TABLE_TOP.z),
+                0.64 + 0.07 * beat,
+            )
         }
-        Who::Billary | Who::Chillary { .. } => {
+        // Low angle, slow push-in on the dark queen
+        (Who::Chillary { table }, Phase::Queen) => {
+            let (tp, tr) = card_table_world(table);
+            let push = (pt / QUEEN_SECS).min(1.0) * 1.4;
+            (
+                tp + tr * Vec3::new(0.25, 1.35, 4.4 - push),
+                tp + tr * Vec3::new(0.0, TABLE_TOP.y + 1.9, TABLE_TOP.z),
+                0.74,
+            )
+        }
+        // Still up on the table: close-up at head height
+        (Who::Billary, Phase::AfterSax) | (Who::Chillary { .. }, _) if staged.is_some() => {
+            let table = staged.unwrap_or(POKER_TABLE);
+            let (tp, tr) = card_table_world(table);
+            let head = tp + tr * Vec3::new(0.0, TABLE_TOP.y + 2.15, TABLE_TOP.z);
+            (head + tr * Vec3::new(0.3, -0.1, 2.3), head - Vec3::Y * 0.1, 0.6)
+        }
+        (Who::Billary | Who::Chillary { .. }, _) => {
             let table = match scene.who {
                 Who::Chillary { table } => table,
                 _ => POKER_TABLE,
@@ -381,7 +467,7 @@ fn run_tarot_scene(
             let push = (t * 0.05).min(0.3);
             (head + rot * Vec3::new(0.35, 0.05, 1.9 - push), head - Vec3::Y * 0.08, 0.6)
         }
-        Who::SlotParty { cab } => {
+        (Who::SlotParty { cab }, _) => {
             let (cp, cr) = slot_cab_world(cab);
             let center = cp + cr * Vec3::new(0.0, 1.6, 2.0);
             let a = t * 0.45;
@@ -394,7 +480,7 @@ fn run_tarot_scene(
         let goal = Transform::from_translation(c_tf.translation).looking_at(look, Vec3::Y).rotation;
         c_tf.rotation = c_tf.rotation.slerp(goal, k);
         if let Projection::Perspective(ref mut p) = *proj {
-            p.fov += (fov - p.fov) * k;
+            p.fov += (fov - p.fov) * (k * 2.0).min(1.0);
         }
     }
 
@@ -415,9 +501,30 @@ fn run_tarot_scene(
         }
     }
 
-    // ---- Billary's victory sax solo & dance ----
-    if scene.sax && phase != Phase::Line {
-        dance_billary(&mut rig_q, phase, pt);
+    // ---- Lightning: double flashes on each strike, the matching bolt shown ----
+    if phase == Phase::Queen {
+        let mut strike_on: Option<usize> = None;
+        for (i, &st) in STRIKES.iter().enumerate() {
+            let u = pt - st;
+            if (0.0..0.12).contains(&u) || (0.2..0.32).contains(&u) {
+                strike_on = Some(i);
+            }
+            if pt >= st && pt - dt < st {
+                play_sfx("thunder");
+            }
+        }
+        for (q, mut vis, light) in &mut fx_q {
+            let on = match q.bolt {
+                Some(b) => strike_on.is_some_and(|i| i % 3 == b),
+                None => true,
+            };
+            *vis = if on { Visibility::Inherited } else { Visibility::Hidden };
+            if let Some(mut l) = light {
+                if q.flash {
+                    l.intensity = if strike_on.is_some() { 900_000.0 } else { 0.0 };
+                }
+            }
+        }
     }
 
     let skipped = crate::skip::skipping();
@@ -426,26 +533,27 @@ fn run_tarot_scene(
     if !skipped {
         match phase {
             Phase::Line if scene.sax && line_done => {
-                // Out comes the saxophone
+                // Out comes the saxophone; up onto the table he goes
                 scenes.phase = Phase::Sax;
                 scenes.phase_t = 0.0;
-                BILLARY_DANCING.store(true, Ordering::Relaxed);
+                STAGED_TABLE.store(POKER_TABLE, Ordering::Relaxed);
                 if let Some((root, ..)) = rig_q
                     .iter()
                     .find(|(_, p, _)| p.table_idx == POKER_TABLE && p.kind == ChillaryDealerLimb::BodyRoot)
                 {
                     spawn_sax(&mut commands, root, &mut meshes, &mut materials);
                 }
+                spawn_table_strobes(&mut commands, POKER_TABLE);
                 for mut txt in &mut line_q {
-                    txt.0 = "*Billary whips out a golden saxophone and starts to groove*".to_string();
+                    txt.0 = "*Billary jumps up on the table, whips out a golden saxophone and starts to groove*".to_string();
                 }
                 return;
             }
             Phase::Sax => {
-                if pt >= SAX_WALK_SECS && pt - dt < SAX_WALK_SECS {
+                if pt >= HOP_SECS && pt - dt < HOP_SECS {
                     play_sfx("jazz_solo_sax");
                 }
-                if pt >= SAX_WALK_SECS + SAX_SOLO_SECS {
+                if pt >= HOP_SECS + SAX_SOLO_SECS {
                     scenes.phase = Phase::AfterSax;
                     scenes.phase_t = 0.0;
                     speak_voice(BILLARY_AFTER_SAX, "billary");
@@ -455,15 +563,35 @@ fn run_tarot_scene(
                 }
                 return;
             }
+            Phase::Queen => {
+                if pt >= QUEEN_SECS && !is_voice_speaking() {
+                    // The storm passes: lights back up, then her line
+                    restore_lights(&mut scenes, &mut light_q, &mut ambient);
+                    for (q, mut vis, _) in &mut fx_q {
+                        if q.bolt.is_some() || q.flash {
+                            *vis = Visibility::Hidden;
+                        }
+                    }
+                    scenes.phase = Phase::Line;
+                    scenes.phase_t = 0.0;
+                    speak_voice(scene.line, "chillary");
+                    for mut txt in &mut line_q {
+                        txt.0 = format!("\"{}\"", scene.line);
+                    }
+                }
+                return;
+            }
             _ if !line_done => return,
             _ => {}
         }
     }
     stop_voice();
-    if BILLARY_DANCING.swap(false, Ordering::Relaxed) {
-        // Back behind the table
+    restore_lights(&mut scenes, &mut light_q, &mut ambient);
+    let staged_table = STAGED_TABLE.swap(usize::MAX, Ordering::Relaxed);
+    if staged_table != usize::MAX {
+        // Back down behind the table
         for (_, p, mut tf) in &mut rig_q {
-            if p.table_idx == POKER_TABLE && p.kind == ChillaryDealerLimb::BodyRoot {
+            if p.table_idx == staged_table && p.kind == ChillaryDealerLimb::BodyRoot {
                 tf.translation = DEALER_SPOT;
                 tf.rotation = Quat::IDENTITY;
             }
@@ -490,6 +618,117 @@ fn run_tarot_scene(
     } else {
         // Next scene (e.g. a straight flush wins both poker cards): re-arm skip for it
         crate::skip::set_inline_cutscene(false);
+    }
+}
+
+/// Puts back any lights dimmed for the queen moment.
+fn restore_lights(
+    scenes: &mut TarotScenes,
+    light_q: &mut Query<(Entity, &mut PointLight), (Without<QueenFx>, Without<PartyLight>)>,
+    ambient: &mut AmbientLight,
+) {
+    for (e, orig) in scenes.dimmed.drain(..) {
+        if let Ok((_, mut l)) = light_q.get_mut(e) {
+            l.intensity = orig;
+        }
+    }
+    if let Some(b) = scenes.ambient_orig.take() {
+        ambient.brightness = b;
+    }
+}
+
+/// Lightning bolts behind the table, a strike flash light and a cold glow on the queen.
+fn spawn_queen_fx(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, table: usize) {
+    let (tp, tr) = card_table_world(table);
+    let bolt_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.85, 0.92, 1.0),
+        emissive: LinearRgba::rgb(8.0, 10.0, 16.0),
+        unlit: true,
+        ..default()
+    });
+    let seg = meshes.add(Cuboid::new(0.12, 1.0, 0.12));
+    for b in 0..3 {
+        let x0 = -3.0 + b as f32 * 3.0;
+        // Jagged zig-zag from high up down toward the floor
+        let pts = [
+            Vec3::new(x0, 10.0, -6.5),
+            Vec3::new(x0 + 0.9, 8.2, -6.5),
+            Vec3::new(x0 - 0.5, 6.6, -6.5),
+            Vec3::new(x0 + 0.7, 4.9, -6.5),
+            Vec3::new(x0 - 0.2, 3.0, -6.5),
+        ];
+        let mut bolt = commands.spawn((
+            LevelEntity,
+            QueenFx { bolt: Some(b), flash: false },
+            Transform::from_translation(tp).with_rotation(tr),
+            Visibility::Hidden,
+        ));
+        bolt.with_children(|p| {
+            for w in pts.windows(2) {
+                let mid = (w[0] + w[1]) * 0.5;
+                let d = w[1] - w[0];
+                p.spawn((
+                    Mesh3d(seg.clone()),
+                    MeshMaterial3d(bolt_mat.clone()),
+                    Transform::from_translation(mid)
+                        .with_rotation(Quat::from_rotation_arc(Vec3::Y, d.normalize()))
+                        .with_scale(Vec3::new(1.0, d.length(), 1.0)),
+                ));
+            }
+        });
+    }
+    // Strike flash behind her, and a steady cold glow lighting her from the front
+    commands.spawn((
+        LevelEntity,
+        QueenFx { bolt: None, flash: true },
+        PointLight {
+            color: Color::srgb(0.75, 0.85, 1.0),
+            intensity: 0.0,
+            range: 30.0,
+            shadows_enabled: false,
+            ..default()
+        },
+        Transform::from_translation(tp + tr * Vec3::new(0.0, 5.0, -4.5)),
+        Visibility::Inherited,
+    ));
+    commands.spawn((
+        LevelEntity,
+        QueenFx { bolt: None, flash: false },
+        PointLight {
+            color: Color::srgb(0.70, 0.82, 1.0),
+            intensity: 70_000.0,
+            range: 9.0,
+            shadows_enabled: false,
+            ..default()
+        },
+        Transform::from_translation(tp + tr * Vec3::new(0.0, 3.4, 1.8)),
+        Visibility::Inherited,
+    ));
+}
+
+/// Coloured party strobes around a card table (Billary's sax solo).
+fn spawn_table_strobes(commands: &mut Commands, table: usize) {
+    let (tp, tr) = card_table_world(table);
+    for (i, (col, off)) in [
+        (Color::srgb(1.0, 0.3, 0.7), Vec3::new(-2.6, 3.6, 1.2)),
+        (Color::srgb(0.3, 0.8, 1.0), Vec3::new(2.6, 3.6, 1.2)),
+        (Color::srgb(1.0, 0.85, 0.3), Vec3::new(0.0, 4.2, -1.6)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        commands.spawn((
+            LevelEntity,
+            PartyLight(i),
+            PointLight {
+                color: col,
+                intensity: 0.0,
+                range: 12.0,
+                shadows_enabled: false,
+                ..default()
+            },
+            Transform::from_translation(tp + tr * off),
+        ));
     }
 }
 
@@ -598,44 +837,74 @@ fn spawn_overlay(commands: &mut Commands, speaker: &str, line: &str, portrait: O
         });
 }
 
-/// Billary's victory dance: walks out beside the table, then hip thrusts, sways side to side and
-/// bobs his head with the sax up at his mouth (both arms raised to hold it).
-fn dance_billary(
+/// Drives the dealer rig at `table` during an on-table moment: a hop up onto the felt, then
+/// Billary's hip-thrusting sax dance or Chillary's rising, arms-raised dark queen pose.
+fn stage_dealer(
     rig_q: &mut Query<(Entity, &ChillaryDealerPart, &mut Transform), Without<Camera3d>>,
+    table: usize,
     phase: Phase,
     pt: f32,
 ) {
-    let walk = if phase == Phase::Sax { (pt / SAX_WALK_SECS).min(1.0) } else { 1.0 };
-    let dancing = phase == Phase::Sax && pt >= SAX_WALK_SECS;
-    let tt = pt - SAX_WALK_SECS;
+    let hopping = matches!(phase, Phase::Sax | Phase::Queen);
+    let hop = if hopping { (pt / HOP_SECS).min(1.0) } else { 1.0 };
+    let sax_dance = phase == Phase::Sax && pt >= HOP_SECS;
+    let queen = phase == Phase::Queen && pt >= HOP_SECS;
+    let tt = pt - HOP_SECS;
     for (_, p, mut tf) in rig_q.iter_mut() {
-        if p.table_idx != POKER_TABLE {
+        if p.table_idx != table {
             continue;
         }
         match p.kind {
             ChillaryDealerLimb::BodyRoot => {
-                let e = walk * walk * (3.0 - 2.0 * walk);
-                let mut pos = DEALER_SPOT.lerp(SAX_SPOT, e);
+                // Hop: arc from behind the table up onto the felt
+                let e = hop * hop * (3.0 - 2.0 * hop);
+                let mut pos = DEALER_SPOT.lerp(TABLE_TOP, e);
+                pos.y += (hop * std::f32::consts::PI).sin() * 0.9;
                 let mut rot = Quat::IDENTITY;
-                if dancing {
-                    // Side step on the beat, quick hip thrusts, a little turn into each step
-                    pos.x += (tt * TAU * 0.6).sin() * 0.28;
-                    pos.y += (tt * TAU * 2.4).sin().abs() * 0.04;
-                    rot = Quat::from_rotation_y((tt * TAU * 0.6).sin() * 0.3)
-                        * Quat::from_rotation_x(-(tt * TAU * 2.4).sin().max(0.0) * 0.16);
+                if sax_dance {
+                    // Big, fast pelvic thrusts on every beat, sway, a bounce and a twist
+                    let beat = tt * TAU * 2.6;
+                    pos.x += (tt * TAU * 0.65).sin() * 0.22;
+                    pos.y += beat.sin().abs() * 0.07;
+                    pos.z += beat.sin().max(0.0) * 0.12;
+                    rot = Quat::from_rotation_y((tt * TAU * 0.65).sin() * 0.35)
+                        * Quat::from_rotation_x(-beat.sin().max(0.0) * 0.34)
+                        * Quat::from_rotation_z((tt * TAU * 1.3).sin() * 0.08);
+                } else if queen {
+                    // Rising, swaying slightly as the power takes her
+                    let rise = (tt / 1.6).clamp(0.0, 1.0);
+                    pos.y += rise * 0.18 + (tt * 1.7).sin() * 0.03;
+                    rot = Quat::from_rotation_x(0.06 * rise) * Quat::from_rotation_y((tt * 0.8).sin() * 0.06);
                 }
                 tf.translation = pos;
                 tf.rotation = rot;
             }
             ChillaryDealerLimb::Head => {
-                let bob = if dancing { (tt * TAU * 2.4).sin() * 0.09 } else { 0.0 };
-                tf.rotation = Quat::from_rotation_x(0.12 + bob);
+                tf.rotation = if sax_dance {
+                    Quat::from_rotation_x(0.1 + (tt * TAU * 2.6).sin() * 0.14)
+                } else if queen {
+                    Quat::from_rotation_x(-0.18)
+                } else {
+                    Quat::from_rotation_x(0.06)
+                };
             }
             ChillaryDealerLimb::RightDealArm => {
-                tf.rotation = Quat::from_euler(EulerRot::XYZ, -1.05, -0.5, 0.45);
+                tf.rotation = if phase == Phase::Sax || phase == Phase::AfterSax {
+                    Quat::from_euler(EulerRot::XYZ, -1.05, -0.5, 0.45)
+                } else if queen {
+                    Quat::from_euler(EulerRot::XYZ, -2.6, -0.25, 0.7 + (tt * 2.0).sin() * 0.05)
+                } else {
+                    Quat::from_euler(EulerRot::XYZ, -0.4, -0.1, 0.1)
+                };
             }
             ChillaryDealerLimb::LeftIdleArm => {
-                tf.rotation = Quat::from_euler(EulerRot::XYZ, -1.2, 0.5, -0.45);
+                tf.rotation = if phase == Phase::Sax || phase == Phase::AfterSax {
+                    Quat::from_euler(EulerRot::XYZ, -1.2, 0.5, -0.45)
+                } else if queen {
+                    Quat::from_euler(EulerRot::XYZ, -2.6, 0.25, -0.7 - (tt * 2.0).sin() * 0.05)
+                } else {
+                    Quat::from_euler(EulerRot::XYZ, -0.4, 0.1, -0.1)
+                };
             }
         }
     }
@@ -863,6 +1132,7 @@ fn reset_tarot_scenes(
     if scenes.paused_game {
         virtual_time.unpause();
     }
+    STAGED_TABLE.store(usize::MAX, Ordering::Relaxed);
     let awarded = std::mem::take(&mut scenes.awarded);
     *scenes = TarotScenes { awarded, ..default() };
     if stats.tarot_scene_playing {
