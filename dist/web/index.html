@@ -273,6 +273,14 @@
         }
       },
       // Test link: ?discover=item_id,other_id discovers those items when the game starts.
+      // Any query-string value (test links such as ?tarot_scene=billary2).
+      urlParam(name) {
+        try {
+          return new URLSearchParams(window.location.search).get(name) || "";
+        } catch (_) {
+          return "";
+        }
+      },
       discoverFromUrl() {
         try {
           return new URLSearchParams(window.location.search).get("discover") || "";
@@ -4183,7 +4191,7 @@
       font-size: 0.83rem;
     }
   </style>
-<link rel="modulepreload" href="./tendy-quest-ef37edb1aaac8662.js" crossorigin="anonymous" integrity="sha384-VuRdIWHlpXlJN62ZvpZryndx7BQSoNGFws6Tek4pYiOshWjpGKmVt6Wp//Ln9laX"><link rel="modulepreload" href="./snippets/tendy-quest-c026b4135f450439/inline0.js" crossorigin="anonymous" integrity="sha384-CogAU8z8AW1DByI1NNte7ZVW3l/E/hji6RPeeUGBI5oZVqpOj4ZjWta7UlqqlVHC"><link rel="preload" href="./tendy-quest-78a692dc60e15ff5_bg.wasm" crossorigin="anonymous" integrity="sha384-e+5sesWuRj3Rbo0bGVpiMGc1hzCt3CPltQ7XSd9K8zzcA3pcu9Ix/ntlO+peq/De" as="fetch" type="application/wasm"></head>
+<link rel="modulepreload" href="./tendy-quest-7ad26dc3c8fe1149.js" crossorigin="anonymous" integrity="sha384-NeFiphpAlpsqgJZLi6OJoGApbvJ0ucDaeyCcU9p0x1ZHPw5opYYLZaMxHYn/XuUB"><link rel="modulepreload" href="./snippets/tendy-quest-c026b4135f450439/inline0.js" crossorigin="anonymous" integrity="sha384-CogAU8z8AW1DByI1NNte7ZVW3l/E/hji6RPeeUGBI5oZVqpOj4ZjWta7UlqqlVHC"><link rel="preload" href="./tendy-quest-fa5a67101b8a2040_bg.wasm" crossorigin="anonymous" integrity="sha384-72qXLtL3XomswK60GR+NQFL55F7b1QKQtKjt9Hb23FL5mY+dktlPLMsdnOL5i/Yu" as="fetch" type="application/wasm"></head>
 <body>
   <div id="loading">
     <h1>TENDY QUEST</h1>
@@ -8537,9 +8545,9 @@
   </script>
 
 <script type="module">
-import init, * as bindings from './tendy-quest-ef37edb1aaac8662.js';
+import init, * as bindings from './tendy-quest-7ad26dc3c8fe1149.js';
 
-const wasm = await init({ module_or_path: './tendy-quest-78a692dc60e15ff5_bg.wasm' });
+const wasm = await init({ module_or_path: './tendy-quest-fa5a67101b8a2040_bg.wasm' });
 
 
 window.wasmBindings = bindings;

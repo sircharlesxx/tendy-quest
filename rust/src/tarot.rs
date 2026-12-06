@@ -38,7 +38,7 @@ impl Plugin for TarotPlugin {
         app.init_resource::<TarotScenes>()
             .add_systems(
                 Update,
-                (process_tarot_triggers, run_tarot_scene, animate_party)
+                (debug_tarot_scene_link, process_tarot_triggers, run_tarot_scene, animate_party)
                     .chain()
                     .run_if(in_state(GameState::CasinoPlay)),
             )
@@ -174,6 +174,33 @@ fn card_for(t: TarotTrigger) -> usize {
 
 fn found(eq: &Equipment, scenes: &TarotScenes, card: usize) -> bool {
     scenes.awarded.contains(&card) || eq.has_discovered(TAROT_CARDS[card])
+}
+
+/// Test links: `?casino=1&tarot_scene=billary1|billary2|chillary1|chillary2|sweeney` plays that
+/// hand-over scene a couple of seconds after the casino loads (no card is awarded).
+fn debug_tarot_scene_link(time: Res<Time<Real>>, mut scenes: ResMut<TarotScenes>, mut waited: Local<Option<f32>>) {
+    let Some(w) = waited.as_mut() else {
+        *waited = Some(0.0);
+        return;
+    };
+    if *w < 0.0 {
+        return;
+    }
+    *w += time.delta_secs();
+    if *w < 2.0 {
+        return;
+    }
+    *w = -1.0;
+    let scene = match crate::audio::url_param("tarot_scene").as_str() {
+        "billary1" => Scene { who: Who::Billary, card: MAGICIAN, line: BILLARY_FIRST, sax: false },
+        "billary2" => Scene { who: Who::Billary, card: FOOL, line: BILLARY_SECOND, sax: true },
+        "chillary1" => Scene { who: Who::Chillary { table: 0 }, card: WHEEL, line: CHILLARY_FIRST, sax: false },
+        "chillary2" => Scene { who: Who::Chillary { table: 0 }, card: EMPEROR, line: CHILLARY_SECOND, sax: false },
+        "sweeney" => Scene { who: Who::Sweeney, card: STAR, line: SWEENEY_LINE, sax: false },
+        _ => return,
+    };
+    scenes.delay = 0.0;
+    scenes.queue.push_back(scene);
 }
 
 /// Turns new tarot triggers into inventory discoveries and queued hand-over scenes.

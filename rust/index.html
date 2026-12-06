@@ -273,6 +273,14 @@
         }
       },
       // Test link: ?discover=item_id,other_id discovers those items when the game starts.
+      // Any query-string value (test links such as ?tarot_scene=billary2).
+      urlParam(name) {
+        try {
+          return new URLSearchParams(window.location.search).get(name) || "";
+        } catch (_) {
+          return "";
+        }
+      },
       discoverFromUrl() {
         try {
           return new URLSearchParams(window.location.search).get("discover") || "";
