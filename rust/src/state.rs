@@ -133,6 +133,8 @@ pub struct PlayerStats {
     /// The casino entrance cutscene is running (`casino_intro.rs`): player input, HUD and the
     /// follow camera are off.
     pub casino_intro_playing: bool,
+    /// A tarot card cutscene (dealer hand-over / Sweeney jackpot party) is running (`tarot.rs`).
+    pub tarot_scene_playing: bool,
     /// True while playing one of the 3D physics arcade machines (`casino_arcade.rs`).
     pub arcade_open: bool,
     /// One-frame grace flag set when closing the casino/bartender modal so Esc doesn't also open Pause.
@@ -298,6 +300,7 @@ impl Default for PlayerStats {
             jazz_tip_open: false,
             casino_intro_pending: false,
             casino_intro_playing: false,
+            tarot_scene_playing: false,
             arcade_open: false,
             casino_esc_grace: false,
             in_casino_level: false,

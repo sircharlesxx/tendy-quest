@@ -137,6 +137,62 @@
       "description": "An inefficient helmet, with minimal AC, made of pillows and goat horns while high on gas station Boner pills",
       "equip_slot": "helmet",
       "ac": 1
+    },
+    {
+      "id": "tarot_magician",
+      "name": "Tarot: The Magician",
+      "kind": "tarot",
+      "description": "A sly conjurer turns three cards of one suit into gold. Sleight of hand, or something stranger?",
+      "ac": 0
+    },
+    {
+      "id": "tarot_fool",
+      "name": "Tarot: The Fool",
+      "kind": "tarot",
+      "description": "A grinning wanderer steps off a cliff, pockets empty. Every journey starts broke.",
+      "ac": 0
+    },
+    {
+      "id": "tarot_wheel_of_fortune",
+      "name": "Tarot: Wheel of Fortune",
+      "kind": "tarot",
+      "description": "The wheel turns and the neon hums. Lady Luck winks back.",
+      "ac": 0
+    },
+    {
+      "id": "tarot_emperor",
+      "name": "Tarot: The Emperor",
+      "kind": "tarot",
+      "description": "A ruler on a golden throne doubles his wager without blinking. Fortune favors the bold.",
+      "ac": 0
+    },
+    {
+      "id": "tarot_star",
+      "name": "Tarot: The Star",
+      "kind": "tarot",
+      "description": "A starlet shines under the neon while champagne rains down. Three blondes, one fortune.",
+      "ac": 0
+    },
+    {
+      "id": "tarot_devil",
+      "name": "Tarot: The Devil",
+      "kind": "tarot",
+      "description": "Scales beneath the pearls. Smiles hide teeth.",
+      "ac": 0
+    },
+    {
+      "id": "tarot_tower",
+      "name": "Tarot: The Tower",
+      "kind": "tarot",
+      "description": "Lightning strikes the tallest stack of chips. Fortunes fall fast.",
+      "ac": 0
+    },
+    {
+      "id": "tarot_moon",
+      "name": "Tarot: The Moon",
+      "kind": "tarot",
+      "description": "Nothing is as it seems under this light. Watch the eye in the sky.",
+      "ac": 0
     }
   ]
 }

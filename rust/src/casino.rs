@@ -76,6 +76,8 @@ pub struct CasinoPlugin;
 impl Plugin for CasinoPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CasinoGameState>()
+            .init_resource::<CasinoTarotLink>()
+            .add_systems(Update, sync_tarot_link.run_if(in_state(GameState::CasinoPlay)))
             .init_resource::<Casino3dSync>()
             .add_systems(Startup, setup_casino_textures)
             .add_systems(OnEnter(GameState::CasinoPlay), enter_casino_play)
@@ -130,6 +132,7 @@ pub(crate) struct CasinoArt {
     pub(crate) billary_portrait: Handle<Image>,    // Billary Clinton 3 Card Poker dealer portrait
     pub(crate) sydney_topper: Handle<Image>,       // Sydney's Sweeney Slot cabinet topper
     pub(crate) sydney_neon: Handle<Image>,         // Sydney's Sweeney Slot neon wall sign
+    pub(crate) tarot_cards: [Handle<Image>; 8],    // Tarot quest cards (order of `TAROT_CARDS` in tarot.rs)
     pub(crate) card_back: Handle<Image>,           // Royal crimson & gold card back
     pub(crate) card_faces: Vec<Handle<Image>>,     // 52 crisp playing card faces (suit * 13 + rank - 1)
     pub(crate) env_cubemap: Handle<Image>,         // Procedural neon-gold Casino IBL reflection cubemap
@@ -817,6 +820,114 @@ fn paint_blackjack_felt() -> Image {
     c.into_image()
 }
 
+/// 80x128 tarot card for the casino quest: midnight-purple face, gold border, Roman numeral, a
+/// simple emblem, the card's name and the all-seeing eye. `idx` follows `TAROT_CARDS` in tarot.rs:
+/// Magician, Fool, Wheel of Fortune, Emperor, Star, Devil, Tower, Moon.
+fn paint_tarot_card(idx: usize) -> Image {
+    let mut c = PxCanvas::new(80, 128);
+    c.fill_grad([40, 14, 70], [16, 6, 34]);
+    c.border_frame(3, [236, 190, 80, 255]);
+    c.rect(6, 6, 73, 6, [236, 190, 80, 160]);
+    c.rect(6, 121, 73, 121, [236, 190, 80, 160]);
+    let gold = [255, 214, 96, 255];
+    let pale = [250, 236, 200, 255];
+    let (numeral, name1, name2) = match idx {
+        0 => ("I", "THE", "MAGICIAN"),
+        1 => ("0", "THE", "FOOL"),
+        2 => ("X", "WHEEL OF", "FORTUNE"),
+        3 => ("IV", "THE", "EMPEROR"),
+        4 => ("XVII", "THE", "STAR"),
+        5 => ("XV", "THE", "DEVIL"),
+        6 => ("XVI", "THE", "TOWER"),
+        _ => ("XVIII", "THE", "MOON"),
+    };
+    c.text_centered(numeral, 11, 1, gold);
+    // Emblem (centre ~ (40, 56))
+    match idx {
+        0 => {
+            // Wand raised beneath an infinity sign
+            c.line(40.0, 44.0, 40.0, 76.0, 1.6, pale);
+            c.circle(40.0, 43.0, 2.6, gold);
+            c.ellipse(33.0, 34.0, 6.0, 3.6, gold);
+            c.ellipse(33.0, 34.0, 4.0, 1.8, [40, 14, 70, 255]);
+            c.ellipse(47.0, 34.0, 6.0, 3.6, gold);
+            c.ellipse(47.0, 34.0, 4.0, 1.8, [40, 14, 70, 255]);
+        }
+        1 => {
+            // Sun over a cliff edge, a little dog
+            c.circle(54.0, 36.0, 7.0, [255, 200, 70, 255]);
+            c.rect(14, 64, 46, 80, [110, 80, 60, 255]);
+            c.line(46.0, 64.0, 58.0, 80.0, 1.0, [110, 80, 60, 255]);
+            c.circle(30.0, 56.0, 4.0, pale);
+            c.rect(28, 58, 32, 64, pale);
+        }
+        2 => {
+            // Spoked wheel
+            c.circle(40.0, 56.0, 17.0, gold);
+            c.circle(40.0, 56.0, 14.5, [40, 14, 70, 255]);
+            for k in 0..8 {
+                let a = k as f32 * std::f32::consts::FRAC_PI_4;
+                c.line(40.0, 56.0, 40.0 + a.cos() * 14.0, 56.0 + a.sin() * 14.0, 0.8, gold);
+            }
+            c.circle(40.0, 56.0, 3.5, pale);
+        }
+        3 => {
+            // Crown above a throne
+            c.rect(26, 44, 54, 52, gold);
+            for x in [27.0_f32, 40.0, 53.0] {
+                c.line(x, 44.0, x, 34.0, 2.0, gold);
+                c.circle(x, 33.0, 2.2, [230, 40, 60, 255]);
+            }
+            c.rect(28, 58, 52, 78, [120, 30, 40, 255]);
+            c.rect(30, 60, 50, 70, [170, 50, 60, 255]);
+        }
+        4 => {
+            // Big eight-point star with small stars around
+            for k in 0..8 {
+                let a = k as f32 * std::f32::consts::FRAC_PI_4;
+                let r = if k % 2 == 0 { 17.0 } else { 9.0 };
+                c.line(40.0, 54.0, 40.0 + a.cos() * r, 54.0 + a.sin() * r, 1.6, pale);
+            }
+            c.circle(40.0, 54.0, 4.0, gold);
+            for (x, y) in [(18.0_f32, 34.0_f32), (62.0, 36.0), (20.0, 74.0), (60.0, 74.0)] {
+                c.sparkle(x, y, 3.0, [255, 240, 200, 255]);
+            }
+        }
+        5 => {
+            // Horned head with burning eyes
+            c.circle(40.0, 58.0, 12.0, [150, 30, 40, 255]);
+            c.line(30.0, 50.0, 22.0, 34.0, 2.4, [150, 30, 40, 255]);
+            c.line(50.0, 50.0, 58.0, 34.0, 2.4, [150, 30, 40, 255]);
+            c.circle(35.0, 56.0, 2.0, [255, 220, 60, 255]);
+            c.circle(45.0, 56.0, 2.0, [255, 220, 60, 255]);
+            c.line(34.0, 64.0, 46.0, 64.0, 1.0, [40, 10, 16, 255]);
+        }
+        6 => {
+            // Tower struck by lightning
+            c.rect(32, 40, 48, 80, [120, 110, 120, 255]);
+            c.rect(30, 36, 50, 41, [140, 130, 140, 255]);
+            c.rect(37, 50, 42, 56, [255, 200, 70, 255]);
+            c.line(58.0, 26.0, 48.0, 40.0, 1.4, [255, 240, 120, 255]);
+            c.line(48.0, 40.0, 54.0, 42.0, 1.4, [255, 240, 120, 255]);
+            c.line(54.0, 42.0, 44.0, 54.0, 1.4, [255, 240, 120, 255]);
+        }
+        _ => {
+            // Crescent moon over two towers
+            c.circle(40.0, 46.0, 13.0, pale);
+            c.circle(46.0, 42.0, 12.0, [40, 14, 70, 255]);
+            c.rect(16, 64, 24, 82, [100, 90, 110, 255]);
+            c.rect(56, 64, 64, 82, [100, 90, 110, 255]);
+        }
+    }
+    // The all-seeing eye beneath every emblem
+    c.ellipse(40.0, 89.0, 10.0, 4.6, pale);
+    c.circle(40.0, 89.0, 3.6, [60, 180, 90, 255]);
+    c.circle(40.0, 89.0, 1.6, [10, 10, 16, 255]);
+    c.text_centered(name1, 100, 1, gold);
+    c.text_centered(name2, 110, 1, gold);
+    c.into_image()
+}
+
 /// 256x160 elliptical 3 Card Poker layout decal: crimson felt, PAIR PLUS / ANTE / PLAY circles.
 fn paint_poker_felt() -> Image {
     let mut c = PxCanvas::new(256, 160);
@@ -1281,6 +1392,7 @@ fn setup_casino_textures(mut commands: Commands, mut images: ResMut<Assets<Image
         billary_portrait: images.add(paint_billary_portrait()),
         sydney_topper: images.add(paint_sydney_topper()),
         sydney_neon: images.add(paint_sydney_neon()),
+        tarot_cards: std::array::from_fn(|i| images.add(paint_tarot_card(i))),
         card_back,
         card_faces,
         env_cubemap: images.add(paint_casino_env_cubemap()),
@@ -1329,6 +1441,26 @@ struct CasinoChandelier {
 struct CasinoSparkle {
     base: Vec3,
     phase: f32,
+}
+
+/// A casino moment that can earn a tarot card (`tarot.rs` decides whether it's new).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum TarotTrigger {
+    PokerFlush,
+    PokerStraight,
+    BlackjackNatural,
+    BlackjackDoubleWin,
+    SweeneyJackpot,
+}
+
+/// Hand-off between the casino games and `tarot.rs`: triggers raised this frame, and whether
+/// Sweeney's tarot card is already found (stops the 1-in-20 jackpot boost once it is).
+#[derive(Resource, Default)]
+pub(crate) struct CasinoTarotLink {
+    pub(crate) queue: Vec<TarotTrigger>,
+    pub(crate) sweeney_found: bool,
+    /// Blackjack table the player is at (which Chillary to film).
+    pub(crate) bj_table: usize,
 }
 
 /// Hinge of the wooden stairwell door on the south wall (swung open by `casino_intro.rs`).
@@ -3286,6 +3418,9 @@ struct CasinoGameState {
     pk_reveal_timer: f32,
     pk_msg: String,
     pk_hands: u32,
+    // Tarot quest hand-off (see `CasinoTarotLink`)
+    tarot_queue: Vec<TarotTrigger>,
+    sweeney_found: bool,
     // Slots
     slot_theme: SlotTheme,
     slot_cab: usize,
@@ -3355,6 +3490,8 @@ impl Default for CasinoGameState {
             pk_msg: "Billary: Pull up a stool. Pick your Ante, add Pair Plus if you're feelin' lucky, and DEAL!"
                 .to_string(),
             pk_hands: 0,
+            tarot_queue: Vec::new(),
+            sweeney_found: false,
             slot_theme: SlotTheme::Buffalo,
             slot_cab: 1,
             slot_bet: 10,
@@ -3564,7 +3701,7 @@ fn evaluate_slots(grid: &[[usize; 3]; 3], theme: SlotTheme, bet: u32) -> (u32, V
 // =================================================================================================
 
 #[derive(Component)]
-struct CasinoUiRoot;
+pub(crate) struct CasinoUiRoot;
 
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
 enum CasinoActionBtn {
@@ -3683,7 +3820,15 @@ fn finish_slot_spin(stats: &mut PlayerStats, game: &mut CasinoGameState) {
 
     let (base_payout, lines, mut msg) = evaluate_slots(&game.slot_grid, game.slot_theme, game.slot_bet);
     let mult = game.slot_bonus_mult.max(1);
-    let payout = base_payout * mult;
+    let mut payout = base_payout * mult;
+    let sweeney_jackpot =
+        game.slot_cab == SYDNEY_CAB && (0..3).all(|col| game.slot_grid[col][1] == BLONDE_SYMBOL);
+    if sweeney_jackpot {
+        let bonus = game.slot_bet * SWEENEY_JACKPOT_BETS;
+        payout += bonus;
+        msg = format!("SWEENEY'S JACKPOT! THREE BLONDES! +{} TW! {}", bonus, msg);
+        game.tarot_queue.push(TarotTrigger::SweeneyJackpot);
+    }
     if mult > 1 && payout > 0 {
         msg = format!("[{}x FREE SPIN] {}", mult, msg);
     }
@@ -3806,6 +3951,7 @@ fn start_blackjack_deal(stats: &mut PlayerStats, game: &mut CasinoGameState) {
         let (payout, msg) = match (ptot == 21, dtot == 21) {
             (true, false) => {
                 game.bj_streak += 1;
+                game.tarot_queue.push(TarotTrigger::BlackjackNatural);
                 let p = game.bj_bet + (game.bj_bet * 3) / 2;
                 play_sfx("slot_jackpot");
                 (p, format!("Chillary: NATURAL BLACKJACK! Won {} TW!{}", p, pair_bonus))
@@ -3979,6 +4125,12 @@ fn settle_poker_hand(stats: &mut PlayerStats, game: &mut CasinoGameState) {
     let (p_hand, p_score) = eval_three_card(&game.pk_player);
     let (d_hand, d_score) = eval_three_card(&game.pk_dealer);
     let wager = ante + pp + if game.pk_played { ante } else { 0 };
+    if matches!(p_hand, PkHand::Flush | PkHand::StraightFlush) {
+        game.tarot_queue.push(TarotTrigger::PokerFlush);
+    }
+    if matches!(p_hand, PkHand::Straight | PkHand::StraightFlush) {
+        game.tarot_queue.push(TarotTrigger::PokerStraight);
+    }
 
     let mut payout = 0u32;
     let mut notes: Vec<String> = Vec::new();
@@ -4125,6 +4277,16 @@ fn start_slot_spin(stats: &mut PlayerStats, game: &mut CasinoGameState) {
         } else {
             game.slot_stopped_cols[col] = false;
             game.slot_stop[col] = (game.next_u64() % 12) as usize;
+        }
+    }
+    if game.slot_cab == SYDNEY_CAB && !game.sweeney_found && game.next_u64() % SWEENEY_JACKPOT_ODDS == 0 {
+        // Sweeney's Jackpot: line three blondes up across the centre
+        for col in 0..3 {
+            if !game.slot_held[col] {
+                if let Some(i) = slot_strip(game.slot_theme, col).iter().position(|&sym| sym == BLONDE_SYMBOL) {
+                    game.slot_stop[col] = i;
+                }
+            }
         }
     }
     game.slot_cab_stops[game.slot_cab] = game.slot_stop;
@@ -4301,6 +4463,9 @@ fn update_blackjack_dealer_timer(
     game.bj_phase = BjPhase::Settled;
     let (payout, msg) = if dtot > 21 || ptot > dtot {
         game.bj_streak += 1;
+        if was_doubled {
+            game.tarot_queue.push(TarotTrigger::BlackjackDoubleWin);
+        }
         let streak_pct = if game.bj_streak >= 3 {
             25
         } else if game.bj_streak == 2 {
@@ -4398,7 +4563,7 @@ fn handle_casino_modal_input(
     btn_q: Query<(&Interaction, &CasinoActionBtn), Changed<Interaction>>,
     ui_q: Query<Entity, With<CasinoUiRoot>>,
 ) {
-    if !stats.casino_open {
+    if !stats.casino_open || stats.tarot_scene_playing {
         return;
     }
     if keys.just_pressed(KeyCode::Escape) {
@@ -5326,11 +5491,17 @@ const BJ_TABLES: [(Vec3, f32); 3] = [
     (Vec3::new(6.6, 0.0, -5.0), -0.34),
 ];
 /// Index in `BJ_TABLES` of the 3 Card Poker table (left of the entrance).
-const POKER_TABLE: usize = 1;
+pub(crate) const POKER_TABLE: usize = 1;
 const SLOT_CABS: usize = 8;
 /// The Lucky Ladies cabinet re-skinned as "Sydney's Sweeney Slot" (same reels & payouts),
 /// second from the entrance on the east wall, with a neon sign on the wall behind it.
-const SYDNEY_CAB: usize = 6;
+pub(crate) const SYDNEY_CAB: usize = 6;
+/// Chance (1 in N) per spin of Sweeney's Jackpot (3 blondes) on her machine until her tarot card is found.
+const SWEENEY_JACKPOT_ODDS: u64 = 20;
+/// Sweeney's Jackpot bonus on top of the line win, in bets.
+const SWEENEY_JACKPOT_BETS: u32 = 50;
+/// The blonde lady symbol (Skye) on the Lucky Ladies reels.
+const BLONDE_SYMBOL: usize = 2;
 const CARD_FLIGHT_SECS: f32 = 0.38;
 /// Table-local anchors (table faces +Z toward the player; Chillary stands at -Z).
 const BJ_SHOE_LOCAL: Vec3 = Vec3::new(-1.2, 1.46, -1.0);
@@ -5397,6 +5568,19 @@ fn slot_cab_pose(i: usize) -> (Vec3, f32) {
     } else {
         (Vec3::new(15.5, 0.0, z), -FRAC_PI_2)
     }
+}
+
+/// World position of the dealer's head at card table `i` (Chillary or Billary), and the table's
+/// rotation (players sit on its +Z side).
+pub(crate) fn dealer_head_world(i: usize) -> (Vec3, Quat) {
+    let (p, r) = bj_table_pose(i);
+    (p + r * Vec3::new(0.0, 2.15, -2.05), r)
+}
+
+/// World position and rotation of slot cabinet `cab` (players stand on its +Z side).
+pub(crate) fn slot_cab_world(cab: usize) -> (Vec3, Quat) {
+    let (p, yaw) = slot_cab_pose(cab);
+    (CASINO_LEVEL_ORIGIN + p, Quat::from_rotation_y(yaw))
 }
 
 fn bj_table_pose(i: usize) -> (Vec3, Quat) {
@@ -5598,7 +5782,7 @@ struct CasinoCoin {
 }
 
 #[derive(Resource)]
-struct CasinoFxAssets {
+pub(crate) struct CasinoFxAssets {
     card_front_mesh: Handle<Mesh>,
     card_back_mesh: Handle<Mesh>,
     chip_mesh: Handle<Mesh>,
@@ -5991,7 +6175,7 @@ fn spawn_chips(commands: &mut Commands, fx: &CasinoFxAssets, table: usize, start
     }
 }
 
-fn spawn_coin_burst(
+pub(crate) fn spawn_coin_burst(
     commands: &mut Commands,
     fx: &CasinoFxAssets,
     origin: Vec3,
@@ -6287,6 +6471,20 @@ fn update_poker_bet_markers(
     }
 }
 
+/// Moves tarot triggers raised by the games to `CasinoTarotLink` for `tarot.rs`.
+fn sync_tarot_link(mut game: ResMut<CasinoGameState>, mut link: ResMut<CasinoTarotLink>) {
+    if !game.tarot_queue.is_empty() {
+        let q: Vec<TarotTrigger> = game.tarot_queue.drain(..).collect();
+        link.queue.extend(q);
+    }
+    if game.sweeney_found != link.sweeney_found {
+        game.sweeney_found = link.sweeney_found;
+    }
+    if link.bj_table != game.bj_table {
+        link.bj_table = game.bj_table;
+    }
+}
+
 fn update_casino_coins(
     mut commands: Commands,
     time: Res<Time<Real>>,
@@ -6542,6 +6740,9 @@ fn update_casino_station_camera(
     mut player_q: Query<(&mut Visibility, &mut Transform), With<Player>>,
     mut cam_q: Query<(&mut Transform, &mut Projection), (With<Camera3d>, Without<Player>)>,
 ) {
+    if stats.tarot_scene_playing {
+        return;
+    }
     if !stats.casino_open {
         if sync.seated && !stats.arcade_open {
             sync.seated = false;
