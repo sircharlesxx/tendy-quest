@@ -18,14 +18,16 @@
 
 use std::collections::{HashSet, VecDeque};
 use std::f32::consts::TAU;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use bevy::prelude::*;
 
 use crate::audio::{is_voice_speaking, play_sfx, speak_voice, stop_voice};
 use crate::casino::{
-    dealer_head_world, slot_cab_world, spawn_coin_burst, CasinoArt, CasinoFxAssets, CasinoTarotLink,
-    CasinoUiRoot, TarotTrigger, POKER_TABLE, SYDNEY_CAB,
+    card_table_world, dealer_head_world, slot_cab_world, spawn_coin_burst, CasinoArt, CasinoFxAssets,
+    CasinoTarotLink, CasinoUiRoot, TarotTrigger, POKER_TABLE, SYDNEY_CAB,
 };
+use crate::chillary::{ChillaryDealerLimb, ChillaryDealerPart};
 use crate::inventory::{DiscoverItem, Equipment};
 use crate::state::{GameState, LevelEntity, PlayerStats};
 
@@ -64,9 +66,25 @@ const STAR: usize = 4;
 const BILLARY_FIRST: &str = "I feel your pain... take this, for safe keeping.";
 const BILLARY_SECOND: &str =
     "You have defeated me. I am no match for your Viking prowess. You may take this card too. Use it bravely, for Odin is watching!";
+/// After his victory sax solo.
+const BILLARY_AFTER_SAX: &str = "You've done well to defeat my juicy saxophone. You may wish to find my wife's Blackjack table, two cards exist there. My favorite, however, is Sweeney's slot... giggity. Seek one tarot card there.";
 const CHILLARY_FIRST: &str = "You little bastard, you'd do well to watch yourself. The eye is watching... take this.";
 const CHILLARY_SECOND: &str = "You've uncovered another tarot card.";
 const SWEENEY_LINE: &str = "You found a tarot card in Sweeney's slot! Congratulations!!";
+
+/// Billary's victory sax solo: walk out from behind the table, then dance while the solo plays.
+const SAX_WALK_SECS: f32 = 0.9;
+const SAX_SOLO_SECS: f32 = 7.6;
+/// Where Billary dances: beside his table (table-local), clear of the felt so the dance is seen.
+const SAX_SPOT: Vec3 = Vec3::new(3.4, 0.0, 0.3);
+const DEALER_SPOT: Vec3 = Vec3::new(0.0, 0.0, -2.05);
+
+static BILLARY_DANCING: AtomicBool = AtomicBool::new(false);
+
+/// True while Billary's sax dance owns his rig (casino.rs skips its idle dealer animation).
+pub fn billary_dancing() -> bool {
+    BILLARY_DANCING.load(Ordering::Relaxed)
+}
 
 /// Seconds after the winning hand before the scene starts (so the result is seen first).
 const START_DELAY: f32 = 1.4;
@@ -84,12 +102,30 @@ struct Scene {
     who: Who,
     card: usize,
     line: &'static str,
+    /// Billary's second card: sax solo + dance, then `BILLARY_AFTER_SAX`.
+    sax: bool,
+}
+
+/// Scene phase: the dealer's line, the sax solo, then the closing line.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    Line,
+    Sax,
+    AfterSax,
+}
+
+impl Default for Phase {
+    fn default() -> Self {
+        Phase::Line
+    }
 }
 
 #[derive(Resource, Default)]
 struct TarotScenes {
     queue: VecDeque<Scene>,
     current: Option<(Scene, f32)>,
+    phase: Phase,
+    phase_t: f32,
     delay: f32,
     /// Cards awarded this session (guards against repeat triggers before the inventory updates).
     awarded: HashSet<usize>,
@@ -101,6 +137,13 @@ struct TarotOverlay;
 
 #[derive(Component)]
 struct TarotCardImage;
+
+#[derive(Component)]
+struct TarotLineText;
+
+/// Billary's saxophone (child of his rig during the victory solo).
+#[derive(Component)]
+struct SaxProp;
 
 /// Sweeney party actors: 0 = waitress (floats in a circle), 1.. = jumping patrons.
 #[derive(Component)]
@@ -159,6 +202,7 @@ fn process_tarot_triggers(
                     who: Who::Billary,
                     card,
                     line: if both { BILLARY_SECOND } else { BILLARY_FIRST },
+                    sax: both,
                 }
             }
             WHEEL | EMPEROR => {
@@ -167,12 +211,14 @@ fn process_tarot_triggers(
                     who: Who::Chillary { table: link.bj_table },
                     card,
                     line: if both { CHILLARY_SECOND } else { CHILLARY_FIRST },
+                    sax: false,
                 }
             }
             _ => Scene {
                 who: Who::Sweeney,
                 card,
                 line: SWEENEY_LINE,
+                sax: false,
             },
         };
         if scenes.queue.is_empty() && scenes.current.is_none() {
@@ -197,7 +243,9 @@ fn run_tarot_scene(
     mut casino_ui_q: Query<&mut Visibility, With<CasinoUiRoot>>,
     overlay_q: Query<Entity, With<TarotOverlay>>,
     mut card_img_q: Query<&mut Node, With<TarotCardImage>>,
-    party_q: Query<Entity, Or<(With<PartyActor>, With<PartyLight>)>>,
+    party_q: Query<Entity, Or<(With<PartyActor>, With<PartyLight>, With<SaxProp>)>>,
+    mut line_q: Query<&mut Text, With<TarotLineText>>,
+    mut rig_q: Query<(Entity, &ChillaryDealerPart, &mut Transform), Without<Camera3d>>,
 ) {
     let (Some(art), Some(fx)) = (art, fx) else {
         return;
@@ -216,6 +264,8 @@ fn run_tarot_scene(
         let scene = scenes.queue.pop_front().expect("checked non-empty");
         scenes.current = Some((scene, 0.0));
         scenes.party_t = 0.0;
+        scenes.phase = Phase::Line;
+        scenes.phase_t = 0.0;
         stats.tarot_scene_playing = true;
         crate::skip::set_inline_cutscene(true);
         for mut v in &mut casino_ui_q {
@@ -241,6 +291,8 @@ fn run_tarot_scene(
     let (scene, t) = scenes.current.expect("checked some");
     let t = t + dt;
     scenes.current = Some((scene, t));
+    scenes.phase_t += dt;
+    let (phase, pt) = (scenes.phase, scenes.phase_t);
 
     // ---- Tarot card pops onto the screen ----
     let pop = {
@@ -255,6 +307,12 @@ fn run_tarot_scene(
 
     // ---- Camera ----
     let (cam_pos, look, fov) = match scene.who {
+        Who::Billary if phase != Phase::Line => {
+            let (tp, tr) = card_table_world(POKER_TABLE);
+            let spot = tp + tr * (SAX_SPOT * 1.0);
+            let sway = (pt * 0.3).sin() * 0.6;
+            (spot + tr * Vec3::new(-1.0 + sway, 2.3, 4.6), spot + Vec3::Y * 1.5, 0.7)
+        }
         Who::Billary | Who::Chillary { .. } => {
             let table = match scene.who {
                 Who::Chillary { table } => table,
@@ -298,13 +356,60 @@ fn run_tarot_scene(
         }
     }
 
-    // ---- End: voice finished (and minimum time), or skipped ----
+    // ---- Billary's victory sax solo & dance ----
+    if scene.sax && phase != Phase::Line {
+        dance_billary(&mut rig_q, phase, pt);
+    }
+
+    let skipped = crate::skip::skipping();
     let min_t = if matches!(scene.who, Who::Sweeney) { SWEENEY_SECS } else { 3.5 };
-    let done = crate::skip::skipping() || (t >= min_t && !is_voice_speaking()) || t >= 14.0;
-    if !done {
-        return;
+    let line_done = (pt >= min_t && !is_voice_speaking()) || pt >= 14.0;
+    if !skipped {
+        match phase {
+            Phase::Line if scene.sax && line_done => {
+                // Out comes the saxophone
+                scenes.phase = Phase::Sax;
+                scenes.phase_t = 0.0;
+                BILLARY_DANCING.store(true, Ordering::Relaxed);
+                if let Some((root, ..)) = rig_q
+                    .iter()
+                    .find(|(_, p, _)| p.table_idx == POKER_TABLE && p.kind == ChillaryDealerLimb::BodyRoot)
+                {
+                    spawn_sax(&mut commands, root, &mut meshes, &mut materials);
+                }
+                for mut txt in &mut line_q {
+                    txt.0 = "*Billary whips out a golden saxophone and starts to groove*".to_string();
+                }
+                return;
+            }
+            Phase::Sax => {
+                if pt >= SAX_WALK_SECS && pt - dt < SAX_WALK_SECS {
+                    play_sfx("jazz_solo_sax");
+                }
+                if pt >= SAX_WALK_SECS + SAX_SOLO_SECS {
+                    scenes.phase = Phase::AfterSax;
+                    scenes.phase_t = 0.0;
+                    speak_voice(BILLARY_AFTER_SAX, "billary");
+                    for mut txt in &mut line_q {
+                        txt.0 = format!("\"{}\"", BILLARY_AFTER_SAX);
+                    }
+                }
+                return;
+            }
+            _ if !line_done => return,
+            _ => {}
+        }
     }
     stop_voice();
+    if BILLARY_DANCING.swap(false, Ordering::Relaxed) {
+        // Back behind the table
+        for (_, p, mut tf) in &mut rig_q {
+            if p.table_idx == POKER_TABLE && p.kind == ChillaryDealerLimb::BodyRoot {
+                tf.translation = DEALER_SPOT;
+                tf.rotation = Quat::IDENTITY;
+            }
+        }
+    }
     for e in &overlay_q {
         commands.entity(e).despawn_recursive();
     }
@@ -419,6 +524,7 @@ fn spawn_overlay(commands: &mut Commands, speaker: &str, line: &str, portrait: O
                                 TextColor(Color::srgb(1.0, 0.84, 0.30)),
                             ));
                             col.spawn((
+                                TarotLineText,
                                 Text::new(format!("\"{}\"", line)),
                                 TextFont { font_size: 16.0, ..default() },
                                 TextColor(Color::WHITE),
@@ -427,6 +533,105 @@ fn spawn_overlay(commands: &mut Commands, speaker: &str, line: &str, portrait: O
                 });
             });
         });
+}
+
+/// Billary's victory dance: walks out beside the table, then hip thrusts, sways side to side and
+/// bobs his head with the sax up at his mouth (both arms raised to hold it).
+fn dance_billary(
+    rig_q: &mut Query<(Entity, &ChillaryDealerPart, &mut Transform), Without<Camera3d>>,
+    phase: Phase,
+    pt: f32,
+) {
+    let walk = if phase == Phase::Sax { (pt / SAX_WALK_SECS).min(1.0) } else { 1.0 };
+    let dancing = phase == Phase::Sax && pt >= SAX_WALK_SECS;
+    let tt = pt - SAX_WALK_SECS;
+    for (_, p, mut tf) in rig_q.iter_mut() {
+        if p.table_idx != POKER_TABLE {
+            continue;
+        }
+        match p.kind {
+            ChillaryDealerLimb::BodyRoot => {
+                let e = walk * walk * (3.0 - 2.0 * walk);
+                let mut pos = DEALER_SPOT.lerp(SAX_SPOT, e);
+                let mut rot = Quat::IDENTITY;
+                if dancing {
+                    // Side step on the beat, quick hip thrusts, a little turn into each step
+                    pos.x += (tt * TAU * 0.6).sin() * 0.28;
+                    pos.y += (tt * TAU * 2.4).sin().abs() * 0.04;
+                    rot = Quat::from_rotation_y((tt * TAU * 0.6).sin() * 0.3)
+                        * Quat::from_rotation_x(-(tt * TAU * 2.4).sin().max(0.0) * 0.16);
+                }
+                tf.translation = pos;
+                tf.rotation = rot;
+            }
+            ChillaryDealerLimb::Head => {
+                let bob = if dancing { (tt * TAU * 2.4).sin() * 0.09 } else { 0.0 };
+                tf.rotation = Quat::from_rotation_x(0.12 + bob);
+            }
+            ChillaryDealerLimb::RightDealArm => {
+                tf.rotation = Quat::from_euler(EulerRot::XYZ, -1.05, -0.5, 0.45);
+            }
+            ChillaryDealerLimb::LeftIdleArm => {
+                tf.rotation = Quat::from_euler(EulerRot::XYZ, -1.2, 0.5, -0.45);
+            }
+        }
+    }
+}
+
+/// Golden saxophone held at Billary's mouth: neck, body tube, curved bottom bow and flared bell.
+fn spawn_sax(commands: &mut Commands, root: Entity, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>) {
+    let brass = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.95, 0.74, 0.25),
+        metallic: 0.9,
+        perceptual_roughness: 0.25,
+        emissive: LinearRgba::rgb(0.18, 0.12, 0.02),
+        ..default()
+    });
+    let black = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.05, 0.05, 0.05),
+        ..default()
+    });
+    commands.entity(root).with_children(|r| {
+        r.spawn((SaxProp, Transform::from_xyz(0.0, 0.0, 0.0), Visibility::default()))
+            .with_children(|s| {
+                // Mouthpiece & neck from the lips down and forward
+                s.spawn((
+                    Mesh3d(meshes.add(Cylinder::new(0.014, 0.07))),
+                    MeshMaterial3d(black),
+                    Transform::from_xyz(0.0, 1.64, 0.27).with_rotation(Quat::from_rotation_x(1.2)),
+                ));
+                s.spawn((
+                    Mesh3d(meshes.add(Cylinder::new(0.02, 0.24))),
+                    MeshMaterial3d(brass.clone()),
+                    Transform::from_xyz(0.03, 1.56, 0.36).with_rotation(Quat::from_rotation_x(0.75)),
+                ));
+                // Main body tube
+                s.spawn((
+                    Mesh3d(meshes.add(ConicalFrustum { radius_top: 0.035, radius_bottom: 0.06, height: 0.62 })),
+                    MeshMaterial3d(brass.clone()),
+                    Transform::from_xyz(0.06, 1.17, 0.42).with_rotation(Quat::from_rotation_z(-0.12)),
+                ));
+                // Bottom bow and upturned bell
+                s.spawn((
+                    Mesh3d(meshes.add(Sphere::new(0.07))),
+                    MeshMaterial3d(brass.clone()),
+                    Transform::from_xyz(0.11, 0.86, 0.43),
+                ));
+                s.spawn((
+                    Mesh3d(meshes.add(ConicalFrustum { radius_top: 0.11, radius_bottom: 0.06, height: 0.24 })),
+                    MeshMaterial3d(brass.clone()),
+                    Transform::from_xyz(0.2, 0.98, 0.46).with_rotation(Quat::from_rotation_z(-0.45)),
+                ));
+                // Key buttons down the body
+                for k in 0..4 {
+                    s.spawn((
+                        Mesh3d(meshes.add(Sphere::new(0.018))),
+                        MeshMaterial3d(brass.clone()),
+                        Transform::from_xyz(0.02 + k as f32 * 0.01, 1.34 - k as f32 * 0.11, 0.47),
+                    ));
+                }
+            });
+    });
 }
 
 /// Champagne waitress, three celebrating patrons and strobing party lights around Sweeney's slot.

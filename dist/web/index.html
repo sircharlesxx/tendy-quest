@@ -1261,6 +1261,18 @@
               [48,2,72],[50,1,75],[51,2,77],[53,1,81],[54,2,82],[56,1,81],[57,2,77],[59,1,74],
               [60,8,82,0.93],
             ]},
+            // Billary's victory sax solo (tarot.rs): original Eurovision-dance style hook, A minor,
+            // driving 16ths. Played with a darker sax tone (see `isSax` below).
+            jazz_solo_sax: { step: 0.115, notes: [
+              [0,1,64],[1,1,67],[2,1,69],[3,1,71],[4,2,74],[6,1,71],[7,1,69],
+              [8,2,69,0.95],[10,1,64],[12,1,69],[13,1,71],[14,2,72],
+              [16,1,76],[17,1,74],[18,1,72],[19,1,71],[20,2,69],[22,1,67],[23,1,69],
+              [24,3,71,0.95],[28,1,69],[29,1,67],[30,2,64],
+              [32,1,64],[33,1,67],[34,1,69],[35,1,71],[36,2,74],[38,1,71],[39,1,69],
+              [40,2,69,0.95],[42,1,64],[44,1,69],[45,1,71],[46,2,72],
+              [48,1,76],[49,1,74],[50,1,72],[51,1,71],[52,2,69],[54,1,67],[55,1,69],
+              [56,1,71],[57,1,72],[58,6,76,0.93],
+            ]},
             // 30 TW: Georgia on My Mind (Hoagy Carmichael, 1930), concert F, ballad
             jazz_solo_georgia: { step: 0.24, notes: [
               [0,1,69],[1,7,72,0.96],
@@ -1305,10 +1317,12 @@
                 sl || 1.0,
               ])
             : bebop;
+          // Sax: darker, breathier band than the muted trumpet
+          const isSax = name === "jazz_solo_sax";
           const brassBus = ac.createBiquadFilter();
           brassBus.type = "bandpass";
-          brassBus.frequency.setValueAtTime(1450, now);
-          brassBus.Q.setValueAtTime(1.6, now);
+          brassBus.frequency.setValueAtTime(isSax ? 900 : 1450, now);
+          brassBus.Q.setValueAtTime(isSax ? 1.05 : 1.6, now);
           const busGain = ac.createGain();
           busGain.gain.setValueAtTime(0.46, now);
           brassBus.connect(busGain);
@@ -4169,7 +4183,7 @@
       font-size: 0.83rem;
     }
   </style>
-<link rel="modulepreload" href="./tendy-quest-fdc134561202039c.js" crossorigin="anonymous" integrity="sha384-crbsHY9rs0JhukUgCJMH07ibzZ3B2BckCohKk+J256aa5mZ8ESO4mc75/AnY7lLB"><link rel="modulepreload" href="./snippets/tendy-quest-c026b4135f450439/inline0.js" crossorigin="anonymous" integrity="sha384-CogAU8z8AW1DByI1NNte7ZVW3l/E/hji6RPeeUGBI5oZVqpOj4ZjWta7UlqqlVHC"><link rel="preload" href="./tendy-quest-c04979fea9d96490_bg.wasm" crossorigin="anonymous" integrity="sha384-scaKURGuCKCTPz0q4j6S2I2rQo2H9ZpIY6fGvXN0Z8cl9v80TeT+wVuPneLd2RFY" as="fetch" type="application/wasm"></head>
+<link rel="modulepreload" href="./tendy-quest-ef37edb1aaac8662.js" crossorigin="anonymous" integrity="sha384-VuRdIWHlpXlJN62ZvpZryndx7BQSoNGFws6Tek4pYiOshWjpGKmVt6Wp//Ln9laX"><link rel="modulepreload" href="./snippets/tendy-quest-c026b4135f450439/inline0.js" crossorigin="anonymous" integrity="sha384-CogAU8z8AW1DByI1NNte7ZVW3l/E/hji6RPeeUGBI5oZVqpOj4ZjWta7UlqqlVHC"><link rel="preload" href="./tendy-quest-78a692dc60e15ff5_bg.wasm" crossorigin="anonymous" integrity="sha384-e+5sesWuRj3Rbo0bGVpiMGc1hzCt3CPltQ7XSd9K8zzcA3pcu9Ix/ntlO+peq/De" as="fetch" type="application/wasm"></head>
 <body>
   <div id="loading">
     <h1>TENDY QUEST</h1>
@@ -8523,9 +8537,9 @@
   </script>
 
 <script type="module">
-import init, * as bindings from './tendy-quest-fdc134561202039c.js';
+import init, * as bindings from './tendy-quest-ef37edb1aaac8662.js';
 
-const wasm = await init({ module_or_path: './tendy-quest-c04979fea9d96490_bg.wasm' });
+const wasm = await init({ module_or_path: './tendy-quest-78a692dc60e15ff5_bg.wasm' });
 
 
 window.wasmBindings = bindings;

@@ -5577,6 +5577,11 @@ pub(crate) fn dealer_head_world(i: usize) -> (Vec3, Quat) {
     (p + r * Vec3::new(0.0, 2.15, -2.05), r)
 }
 
+/// World position and rotation of card table `i` (players sit on its +Z side, dealer at -Z).
+pub(crate) fn card_table_world(i: usize) -> (Vec3, Quat) {
+    bj_table_pose(i)
+}
+
 /// World position and rotation of slot cabinet `cab` (players stand on its +Z side).
 pub(crate) fn slot_cab_world(cab: usize) -> (Vec3, Quat) {
     let (p, yaw) = slot_cab_pose(cab);
@@ -5844,6 +5849,10 @@ fn update_chillary_dealers(
 ) {
     let t = time.elapsed_secs();
     for (p, mut tf) in &mut q {
+        // Billary's victory sax dance (tarot.rs) drives his rig itself
+        if p.table_idx == POKER_TABLE && crate::tarot::billary_dancing() {
+            continue;
+        }
         let ph = p.table_idx as f32 * 1.7;
         let pulse = if p.table_idx == game.active_card_table() { sync.deal_pulse } else { 0.0 };
         match p.kind {

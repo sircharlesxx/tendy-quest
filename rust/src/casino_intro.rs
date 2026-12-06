@@ -37,7 +37,7 @@ impl Plugin for CasinoIntroPlugin {
 }
 
 /// (speaker, line, voice profile, minimum seconds). Empty lines are action-only beats.
-const BEATS: [(&str, &str, &str, f32); 11] = [
+const BEATS: [(&str, &str, &str, f32); 12] = [
     ("", "", "", 5.6), // door opens, the crew files out
     ("", "", "", 3.4), // the sage approaches
     ("MYSTERIOUS SAGE", "Welcome, travelers... to the Tendy Palace Casino.", "sage", 3.2),
@@ -48,11 +48,12 @@ const BEATS: [(&str, &str, &str, f32); 11] = [
     ("MYSTERIOUS SAGE", "Heed me well. Nothing here is as it seems. Smiles hide teeth... and the House always watches.", "sage", 5.0),
     ("MYSTERIOUS SAGE", "Take this. One thousand Tendy Wendies in free play from an old friend. Spend them wisely.", "sage", 4.6),
     ("MYSTERIOUS SAGE", "The cards are calling. Go forth... before the all-seeing eye in the sky takes notice.", "sage", 4.6),
+    ("MYSTERIOUS SAGE", "I would recommend starting at Billary Clinton's poker table. Two cards can be uncovered there.", "sage", 4.4),
     ("", "", "", 4.4), // the sage walks toward the Blackjack table and fades out
 ];
 const APPROACH_BEAT: usize = 1;
 const GIFT_BEAT: usize = 8;
-const FADE_BEAT: usize = 10;
+const FADE_BEAT: usize = 11;
 const FREE_PLAY_TW: u32 = 1000;
 
 /// Character scale on the casino floor (matches the dealers: `city_body_scale(1.8)`).
