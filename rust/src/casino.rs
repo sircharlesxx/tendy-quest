@@ -4605,42 +4605,22 @@ fn spawn_casino_ui(
                             });
                     });
 
-                    // Ante chips, Pair Plus chips, then DEAL / PLAY / FOLD
+                    // One control row like Blackjack: Ante chips, Pair Plus chips, DEAL / PLAY / FOLD
                     pk.spawn(Node {
                         flex_direction: FlexDirection::Row,
                         flex_wrap: FlexWrap::Wrap,
-                        align_items: AlignItems::Center,
                         column_gap: Val::Px(6.0),
                         row_gap: Val::Px(5.0),
                         ..default()
                     })
                     .with_children(|ctrl| {
-                        ctrl.spawn((
-                            Text::new("ANTE"),
-                            TextFont { font_size: 11.5, ..default() },
-                            TextColor(Color::srgb(1.0, 0.86, 0.40)),
-                        ));
                         for bet in [5_u32, 10, 25, 50, 100] {
                             mk_btn(ctrl, CasinoActionBtn::PkAnte(bet), &format!("{} TW", bet), Color::srgb(0.24, 0.20, 0.34), 11.0);
                         }
-                        ctrl.spawn((
-                            Text::new("PAIR PLUS"),
-                            TextFont { font_size: 11.5, ..default() },
-                            TextColor(Color::srgb(1.0, 0.86, 0.40)),
-                        ));
                         for bet in [0_u32, 5, 10, 25] {
-                            let label = if bet == 0 { "OFF".to_string() } else { format!("{} TW", bet) };
+                            let label = if bet == 0 { "PP OFF".to_string() } else { format!("PP {}", bet) };
                             mk_btn(ctrl, CasinoActionBtn::PkPairPlus(bet), &label, Color::srgb(0.30, 0.14, 0.30), 11.0);
                         }
-                    });
-                    pk.spawn(Node {
-                        flex_direction: FlexDirection::Row,
-                        flex_wrap: FlexWrap::Wrap,
-                        column_gap: Val::Px(6.0),
-                        row_gap: Val::Px(5.0),
-                        ..default()
-                    })
-                    .with_children(|ctrl| {
                         mk_btn(ctrl, CasinoActionBtn::PkDeal, "DEAL [SPACE]", Color::srgb(0.16, 0.56, 0.26), 11.5);
                         mk_btn(ctrl, CasinoActionBtn::PkPlay, "PLAY [P]", Color::srgb(0.16, 0.44, 0.72), 11.5);
                         mk_btn(ctrl, CasinoActionBtn::PkFold, "FOLD [X]", Color::srgb(0.36, 0.24, 0.28), 11.5);
@@ -4779,21 +4759,13 @@ fn refresh_casino_ui(
                 }
             }
             CasinoDynamicText::PkPlayerHand => {
-                let pp = if game.pk_pair_plus > 0 {
-                    format!(" + PP {}", game.pk_pair_plus)
-                } else {
-                    String::new()
-                };
-                let play = if game.pk_played && game.pk_phase != PkPhase::Betting {
-                    format!(" + PLAY {}", game.pk_ante)
-                } else {
-                    String::new()
-                };
+                let play = if game.pk_played { game.pk_ante } else { 0 };
+                let bet = game.pk_ante + game.pk_pair_plus + play;
                 if game.pk_player.is_empty() {
-                    format!("YOUR HAND (ANTE {} TW{})", game.pk_ante, pp)
+                    format!("YOUR HAND (BET {} TW)", bet)
                 } else {
                     let (h, _) = eval_three_card(&game.pk_player);
-                    format!("YOUR HAND: {}  |  ANTE {}{}{} TW", h.name(), game.pk_ante, play, pp)
+                    format!("YOU: {}  |  BET {} TW", h.name(), bet)
                 }
             }
             CasinoDynamicText::CashierSummary => {
