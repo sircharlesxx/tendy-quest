@@ -48,24 +48,6 @@ fn sim_running(help: Res<HelpPause>) -> bool {
     !help.open
 }
 
-pub const COASTER_RIDE_COST: u32 = 100_000;
-
-pub fn coaster_ride_cost(online_players: u32) -> u32 {
-    COASTER_RIDE_COST.saturating_mul(online_players.max(1))
-}
-
-fn format_tw_commas(n: u32) -> String {
-    let s = n.to_string();
-    let mut out = String::with_capacity(s.len() + s.len() / 3);
-    for (i, ch) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
-            out.push(',');
-        }
-        out.push(ch);
-    }
-    out
-}
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ArcadeKind {
     CoinPusher,
@@ -84,7 +66,7 @@ impl ArcadeKind {
             Self::Plinko => "PLINKO TOWER (5 TW) [F/E]",
             Self::Skeeball => "SKEEBALL ALLEY (5 TW / 3 BALLS) [F/E]",
             Self::JazzBand => "TIP THE JAZZ BAND - PICK A SOLO [F/E]",
-            Self::RollerCoaster => "RIDE STARGATE COASTER (100,000 TW!) [F/E]",
+            Self::RollerCoaster => "RIDE THE STARGATE COASTER [F/E]",
         }
     }
 
@@ -1996,7 +1978,6 @@ fn update_arcade_proximity(
     let sq = crate::audio::net_squad_info();
     let in_club_peers = sq[5];
     let online_players = net.online_player_count().saturating_sub(in_club_peers).max(1);
-    let coaster_cost = coaster_ride_cost(online_players);
     let coaster_locked = stats.tarot_cards_found < crate::tarot::TAROT_QUEST_CARDS;
     let label: String = if kind == ArcadeKind::RollerCoaster && coaster_locked {
         format!(
@@ -2004,17 +1985,11 @@ fn update_arcade_proximity(
             stats.tarot_cards_found
         )
     } else if kind == ArcadeKind::RollerCoaster {
+        // Free once the six tarot cards are found; takes the whole squad along
         if online_players > 1 {
-            format!(
-                "RIDE STARGATE COASTER ({} TW - {} ONLINE PLAYERS!) [F/E]",
-                format_tw_commas(coaster_cost),
-                online_players
-            )
+            format!("RIDE THE STARGATE COASTER ({} ONLINE PLAYERS!) [F/E]", online_players)
         } else {
-            format!(
-                "RIDE STARGATE COASTER ({} TW!) [F/E]",
-                format_tw_commas(coaster_cost)
-            )
+            "RIDE THE STARGATE COASTER [F/E]".to_string()
         }
     } else {
         kind.prompt().to_string()
@@ -2083,28 +2058,9 @@ fn update_arcade_proximity(
         return;
     }
     if kind == ArcadeKind::RollerCoaster {
-        if stats.spend_tendy_wendies(coaster_cost) {
-            play_sfx("portal_suck");
-            crate::audio::net_event(crate::net::EVENT_COASTER_WARP_ALL, 1);
-            next_state.set(crate::state::GameState::CoasterCutscene);
-        } else {
-            play_sfx("hit");
-            stats.hint_text = if online_players > 1 {
-                format!(
-                    "Need {} TW ({} online players x 100,000 TW) to ride the Stargate Coaster! (You have {} TW)",
-                    format_tw_commas(coaster_cost),
-                    online_players,
-                    format_tw_commas(stats.tendy_wendies)
-                )
-            } else {
-                format!(
-                    "Need {} TW to ride the Stargate Coaster! (You have {} TW)",
-                    format_tw_commas(coaster_cost),
-                    format_tw_commas(stats.tendy_wendies)
-                )
-            };
-            stats.hint_bump = stats.hint_bump.wrapping_add(1);
-        }
+        play_sfx("portal_suck");
+        crate::audio::net_event(crate::net::EVENT_COASTER_WARP_ALL, 1);
+        next_state.set(crate::state::GameState::CoasterCutscene);
         return;
     }
 
