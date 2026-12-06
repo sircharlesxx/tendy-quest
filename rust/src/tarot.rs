@@ -77,15 +77,15 @@ const STRAIGHT_UNCOVERED: &str = "A straight was uncovered!";
 const BILLARY_AFTER_SAX: &str = "You've done well to defeat my juicy saxophone. You may wish to find my wife's Blackjack table, two cards exist there. My favorite, however, is Sweeney's slot... giggity. Seek one tarot card there.";
 const CHILLARY_FIRST: &str = "You little bastard, you'd do well to watch yourself. The eye is watching... take this.";
 const CHILLARY_SECOND: &str = "You've uncovered another tarot card. Beware the Buffalo Stampede... they hide a tarot card.";
-/// Chillary's dark-queen moment on her table (second Blackjack card).
-const QUEEN_LINE: &str = "You shall have a new queen!!";
+/// Chillary's dark, storm-lit moment on her table (second Blackjack card): something cryptic.
+const QUEEN_LINE: &str = "The eye has opened... When the last card turns, the House will collect what it is owed.";
 const SWEENEY_LINE: &str = "You found a tarot card in Sweeney's slot! Congratulations!!";
 const BUFFALO_LINE: &str = "You found a tarot card in the Buffalo Stampede! Congratulations!!";
 
 /// Billary's victory sax solo: hop up onto the table, then dance while the solo plays.
 const HOP_SECS: f32 = 0.9;
 const SAX_SOLO_SECS: f32 = 7.6;
-/// Chillary's dark-queen moment: hop up, lights die, lightning, "You shall have a new queen!!".
+/// Chillary's storm moment: hop up, lights die, lightning, a cryptic line (`QUEEN_LINE`).
 const QUEEN_SECS: f32 = 6.2;
 /// Dealers stand here (table-local) behind the table, and here up on the felt facing the player.
 const DEALER_SPOT: Vec3 = Vec3::new(0.0, 0.0, -2.05);
