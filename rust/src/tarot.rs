@@ -66,10 +66,13 @@ const STAR: usize = 4;
 const BILLARY_FIRST: &str = "I feel your pain... take this, for safe keeping.";
 const BILLARY_SECOND: &str =
     "You have defeated me. I am no match for your Viking prowess. You may take this card too. Use it bravely, for Odin is watching!";
+/// Billary opens with which hand uncovered the card (his or the player's).
+const FLUSH_UNCOVERED: &str = "A flush was uncovered!";
+const STRAIGHT_UNCOVERED: &str = "A straight was uncovered!";
 /// After his victory sax solo.
 const BILLARY_AFTER_SAX: &str = "You've done well to defeat my juicy saxophone. You may wish to find my wife's Blackjack table, two cards exist there. My favorite, however, is Sweeney's slot... giggity. Seek one tarot card there.";
 const CHILLARY_FIRST: &str = "You little bastard, you'd do well to watch yourself. The eye is watching... take this.";
-const CHILLARY_SECOND: &str = "You've uncovered another tarot card.";
+const CHILLARY_SECOND: &str = "You've uncovered another tarot card. Beware the Buffalo Stampede... they hide a tarot card.";
 const SWEENEY_LINE: &str = "You found a tarot card in Sweeney's slot! Congratulations!!";
 
 /// Billary's victory sax solo: walk out from behind the table, then dance while the solo plays.
@@ -102,6 +105,8 @@ struct Scene {
     who: Who,
     card: usize,
     line: &'static str,
+    /// Spoken first (Billary: "A flush / straight was uncovered!"), then `line`.
+    intro: Option<&'static str>,
     /// Billary's second card: sax solo + dance, then `BILLARY_AFTER_SAX`.
     sax: bool,
 }
@@ -130,6 +135,8 @@ struct TarotScenes {
     /// Cards awarded this session (guards against repeat triggers before the inventory updates).
     awarded: HashSet<usize>,
     party_t: f32,
+    /// We paused `Time<Virtual>` for the scene (so we only unpause what we paused).
+    paused_game: bool,
 }
 
 #[derive(Component)]
@@ -192,11 +199,11 @@ fn debug_tarot_scene_link(time: Res<Time<Real>>, mut scenes: ResMut<TarotScenes>
     }
     *w = -1.0;
     let scene = match crate::audio::url_param("tarot_scene").as_str() {
-        "billary1" => Scene { who: Who::Billary, card: MAGICIAN, line: BILLARY_FIRST, sax: false },
-        "billary2" => Scene { who: Who::Billary, card: FOOL, line: BILLARY_SECOND, sax: true },
-        "chillary1" => Scene { who: Who::Chillary { table: 0 }, card: WHEEL, line: CHILLARY_FIRST, sax: false },
-        "chillary2" => Scene { who: Who::Chillary { table: 0 }, card: EMPEROR, line: CHILLARY_SECOND, sax: false },
-        "sweeney" => Scene { who: Who::Sweeney, card: STAR, line: SWEENEY_LINE, sax: false },
+        "billary1" => Scene { who: Who::Billary, card: MAGICIAN, line: BILLARY_FIRST, intro: Some(FLUSH_UNCOVERED), sax: false },
+        "billary2" => Scene { who: Who::Billary, card: FOOL, line: BILLARY_SECOND, intro: Some(STRAIGHT_UNCOVERED), sax: true },
+        "chillary1" => Scene { who: Who::Chillary { table: 0 }, card: WHEEL, line: CHILLARY_FIRST, intro: None, sax: false },
+        "chillary2" => Scene { who: Who::Chillary { table: 0 }, card: EMPEROR, line: CHILLARY_SECOND, intro: None, sax: false },
+        "sweeney" => Scene { who: Who::Sweeney, card: STAR, line: SWEENEY_LINE, intro: None, sax: false },
         _ => return,
     };
     scenes.delay = 0.0;
@@ -229,6 +236,7 @@ fn process_tarot_triggers(
                     who: Who::Billary,
                     card,
                     line: if both { BILLARY_SECOND } else { BILLARY_FIRST },
+                    intro: Some(if card == MAGICIAN { FLUSH_UNCOVERED } else { STRAIGHT_UNCOVERED }),
                     sax: both,
                 }
             }
@@ -238,6 +246,7 @@ fn process_tarot_triggers(
                     who: Who::Chillary { table: link.bj_table },
                     card,
                     line: if both { CHILLARY_SECOND } else { CHILLARY_FIRST },
+                    intro: None,
                     sax: false,
                 }
             }
@@ -245,6 +254,7 @@ fn process_tarot_triggers(
                 who: Who::Sweeney,
                 card,
                 line: SWEENEY_LINE,
+                intro: None,
                 sax: false,
             },
         };
@@ -273,6 +283,7 @@ fn run_tarot_scene(
     party_q: Query<Entity, Or<(With<PartyActor>, With<PartyLight>, With<SaxProp>)>>,
     mut line_q: Query<&mut Text, With<TarotLineText>>,
     mut rig_q: Query<(Entity, &ChillaryDealerPart, &mut Transform), Without<Camera3d>>,
+    mut virtual_time: ResMut<Time<Virtual>>,
 ) {
     let (Some(art), Some(fx)) = (art, fx) else {
         return;
@@ -303,8 +314,17 @@ fn run_tarot_scene(
             Who::Chillary { .. } => ("CHILLARY CLINTON", "chillary", Some(art.chillary_portrait.clone())),
             Who::Sweeney => ("NARRATOR", "narrator", None),
         };
-        spawn_overlay(&mut commands, speaker, scene.line, portrait, art.tarot_cards[scene.card].clone());
-        speak_voice(scene.line, voice);
+        let spoken = match scene.intro {
+            Some(intro) => format!("{} {}", intro, scene.line),
+            None => scene.line.to_string(),
+        };
+        spawn_overlay(&mut commands, speaker, &spoken, portrait, art.tarot_cards[scene.card].clone());
+        speak_voice(&spoken, voice);
+        // The game world pauses behind the scene (the scene runs on real time)
+        if !virtual_time.is_paused() {
+            virtual_time.pause();
+            scenes.paused_game = true;
+        }
         if matches!(scene.who, Who::Sweeney) {
             spawn_party(&mut commands, &mut meshes, &mut materials);
             play_sfx("slot_jackpot");
@@ -448,6 +468,10 @@ fn run_tarot_scene(
     if scenes.queue.is_empty() {
         stats.tarot_scene_playing = false;
         crate::skip::set_inline_cutscene(false);
+        if scenes.paused_game {
+            scenes.paused_game = false;
+            virtual_time.unpause();
+        }
         for mut v in &mut casino_ui_q {
             *v = Visibility::Inherited;
         }
@@ -813,7 +837,14 @@ fn animate_party(
 }
 
 /// Leaving the casino mid-scene must not leave the tables frozen.
-fn reset_tarot_scenes(mut scenes: ResMut<TarotScenes>, mut stats: ResMut<PlayerStats>) {
+fn reset_tarot_scenes(
+    mut scenes: ResMut<TarotScenes>,
+    mut stats: ResMut<PlayerStats>,
+    mut virtual_time: ResMut<Time<Virtual>>,
+) {
+    if scenes.paused_game {
+        virtual_time.unpause();
+    }
     let awarded = std::mem::take(&mut scenes.awarded);
     *scenes = TarotScenes { awarded, ..default() };
     if stats.tarot_scene_playing {

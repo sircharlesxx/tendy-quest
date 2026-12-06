@@ -37,7 +37,7 @@ impl Plugin for CasinoIntroPlugin {
 }
 
 /// (speaker, line, voice profile, minimum seconds). Empty lines are action-only beats.
-const BEATS: [(&str, &str, &str, f32); 12] = [
+const BEATS: [(&str, &str, &str, f32); 13] = [
     ("", "", "", 5.6), // door opens, the crew files out
     ("", "", "", 3.4), // the sage approaches
     ("MYSTERIOUS SAGE", "Welcome, travelers... to the Tendy Palace Casino.", "sage", 3.2),
@@ -47,13 +47,14 @@ const BEATS: [(&str, &str, &str, f32); 12] = [
     ("MYSTERIOUS SAGE", "But the Coaster does not carry the unworthy. A guardian waits there. Defeat it, and you may leave this place.", "sage", 5.4),
     ("MYSTERIOUS SAGE", "Heed me well. Nothing here is as it seems. Smiles hide teeth... and the House always watches.", "sage", 5.0),
     ("MYSTERIOUS SAGE", "Take this. One thousand Tendy Wendies in free play from an old friend. Spend them wisely.", "sage", 4.6),
-    ("MYSTERIOUS SAGE", "The cards are calling. Go forth... before the all-seeing eye in the sky takes notice.", "sage", 4.6),
+    ("MYSTERIOUS SAGE", "The cards are calling. Go forth.", "sage", 2.8),
     ("MYSTERIOUS SAGE", "I would recommend starting at Billary Clinton's poker table. Two cards can be uncovered there.", "sage", 4.4),
+    ("MYSTERIOUS SAGE", "The eye in the sky is always watching.", "sage", 3.4),
     ("", "", "", 4.4), // the sage walks toward the Blackjack table and fades out
 ];
 const APPROACH_BEAT: usize = 1;
 const GIFT_BEAT: usize = 8;
-const FADE_BEAT: usize = 11;
+const FADE_BEAT: usize = 12;
 const FREE_PLAY_TW: u32 = 1000;
 
 /// Character scale on the casino floor (matches the dealers: `city_body_scale(1.8)`).
@@ -85,6 +86,8 @@ struct CasinoIntroState {
     /// Seconds into the closing fade to black (then back to gameplay).
     ending: Option<f32>,
     door_hint_shown: bool,
+    /// We paused `Time<Virtual>` for the scene (so we only unpause what we paused).
+    paused_game: bool,
 }
 
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
@@ -161,6 +164,7 @@ fn update_casino_intro(
     mut cam_q: Query<(&mut Transform, &mut Projection), (With<Camera3d>, Without<IntroActor>, Without<Player>)>,
     mut player_q: Query<(&mut Transform, &mut Visibility), (With<Player>, Without<IntroActor>, Without<Camera3d>, Without<CasinoEntranceDoor>)>,
     mut hud_q: Query<&mut Visibility, (With<HudOverlay>, Without<IntroActor>, Without<Player>)>,
+    mut virtual_time: ResMut<Time<Virtual>>,
     (ui_q, mut card_q, mut spk_q, mut line_q, mut fade_q): (
         Query<Entity, With<IntroUi>>,
         Query<&mut Node, With<IntroCard>>,
@@ -188,6 +192,11 @@ fn update_casino_intro(
         spawn_ui(&mut commands);
         crate::skip::set_inline_cutscene(true);
         set_touch_playing(false);
+        // The game world pauses behind the scene (the scene runs on real time)
+        if !virtual_time.is_paused() {
+            virtual_time.pause();
+            st.paused_game = true;
+        }
         for mut v in &mut hud_q {
             *v = Visibility::Hidden;
         }
@@ -254,6 +263,10 @@ fn update_casino_intro(
             stats.casino_intro_playing = false;
             crate::skip::set_inline_cutscene(false);
             set_touch_playing(true);
+            if st.paused_game {
+                st.paused_game = false;
+                virtual_time.unpause();
+            }
             stats.hint_text = format!(
                 "FIND THE 8 LOST TAROT CARDS! The Sage granted you {} TW of free play.",
                 FREE_PLAY_TW
@@ -539,7 +552,15 @@ fn locked_door_hint(
 }
 
 /// Leaving the casino mid-scene (e.g. a network warp) must not leave input locked.
-fn exit_casino_intro(mut st: ResMut<CasinoIntroState>, mut stats: ResMut<PlayerStats>) {
+fn exit_casino_intro(
+    mut st: ResMut<CasinoIntroState>,
+    mut stats: ResMut<PlayerStats>,
+    mut virtual_time: ResMut<Time<Virtual>>,
+) {
+    if st.paused_game {
+        st.paused_game = false;
+        virtual_time.unpause();
+    }
     if stats.casino_intro_playing {
         stats.casino_intro_playing = false;
         crate::skip::set_inline_cutscene(false);

@@ -4125,10 +4125,11 @@ fn settle_poker_hand(stats: &mut PlayerStats, game: &mut CasinoGameState) {
     let (p_hand, p_score) = eval_three_card(&game.pk_player);
     let (d_hand, d_score) = eval_three_card(&game.pk_dealer);
     let wager = ante + pp + if game.pk_played { ante } else { 0 };
-    if matches!(p_hand, PkHand::Flush | PkHand::StraightFlush) {
+    // Tarot: a flush or straight in either hand (player's or Billary's) uncovers a card
+    if [p_hand, d_hand].iter().any(|h| matches!(h, PkHand::Flush | PkHand::StraightFlush)) {
         game.tarot_queue.push(TarotTrigger::PokerFlush);
     }
-    if matches!(p_hand, PkHand::Straight | PkHand::StraightFlush) {
+    if [p_hand, d_hand].iter().any(|h| matches!(h, PkHand::Straight | PkHand::StraightFlush)) {
         game.tarot_queue.push(TarotTrigger::PokerStraight);
     }
 
@@ -4336,7 +4337,7 @@ fn update_casino_stations(
     let Some(art) = art else {
         return;
     };
-    if !stats.in_casino_level || stats.casino_open || stats.arcade_open || stats.casino_intro_playing || help.open {
+    if !stats.in_casino_level || stats.casino_open || stats.arcade_open || stats.casino_intro_playing || stats.tarot_scene_playing || help.open {
         for e in &prompt_q {
             commands.entity(e).despawn_recursive();
         }
