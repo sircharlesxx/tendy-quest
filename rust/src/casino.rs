@@ -97,6 +97,7 @@ impl Plugin for CasinoPlugin {
                     update_buffalo_stampede.run_if(sim_running),
                     update_casino_mirror_and_hair.run_if(sim_running),
                     update_casino_coins.run_if(sim_running),
+                    update_poker_bet_markers.run_if(sim_running),
                     update_casino_station_camera.run_if(sim_running),
                     update_casino_summon_city_squad.run_if(sim_running),
                     refresh_casino_ui,
@@ -664,16 +665,19 @@ fn paint_poker_felt() -> Image {
     c.ellipse(128.0, 80.0, 124.0, 76.0, [120, 14, 30, 255]);
     c.ellipse(128.0, 80.0, 118.0, 70.0, [214, 176, 84, 190]);
     c.ellipse(128.0, 80.0, 115.0, 67.0, [98, 10, 26, 255]);
-    c.text_centered("3 CARD POKER", 20, 2, [255, 222, 96, 255]);
-    c.text_centered("DEALER QUALIFIES WITH QUEEN HIGH", 40, 1, [246, 226, 220, 255]);
-    c.text_centered("PAIR PLUS 40 30 6 3 1", 52, 1, [246, 226, 220, 255]);
-    c.rect(40, 64, 216, 65, [214, 176, 84, 150]);
-    // Pair Plus (top), Ante (middle), Play (bottom) betting spots
-    for (cy, r, label) in [(82.0_f32, 10.0_f32, "PAIR PLUS"), (107.0, 11.0, "ANTE"), (132.0, 11.0, "PLAY")] {
-        c.circle(128.0, cy, r, [255, 214, 96, 255]);
-        c.circle(128.0, cy, r - 2.2, [98, 10, 26, 255]);
-        c.text_at(label, 128 + r as i32 + 6, cy as i32 - 3, 1, [255, 222, 96, 255]);
+    // Billary's cards land along the top edge; rules sit between his cards and the player's
+    c.text_centered("DEALER QUALIFIES WITH QUEEN HIGH", 43, 1, [246, 226, 220, 255]);
+    c.text_centered("PAIR PLUS 40 30 6 3 1", 53, 1, [246, 226, 220, 255]);
+    // Pair Plus / Ante / Play betting spots in a column right of the player's cards
+    // (decal spans 3.2 x 2.0 table units over 256 x 160 px: 80 px per unit, origin at centre)
+    for (spot, label) in POKER_SPOTS.iter().zip(["PAIR PLUS", "ANTE", "PLAY"]) {
+        let (cx, cy) = (128.0 + spot.x * 80.0, 80.0 + spot.y * 80.0);
+        c.circle(cx, cy, 8.0, [255, 214, 96, 255]);
+        c.circle(cx, cy, 6.0, [98, 10, 26, 255]);
+        c.text_at(label, cx as i32 + 13, cy as i32 - 3, 1, [255, 222, 96, 255]);
     }
+    c.rect(52, 111, 204, 112, [214, 176, 84, 150]);
+    c.text_centered("3 CARD POKER", 116, 2, [255, 222, 96, 255]);
     for y in 0..160 {
         for x in 0..256 {
             let dx = (x as f32 + 0.5 - 128.0) / 124.0;
@@ -1979,6 +1983,14 @@ fn enter_casino_play(
         perceptual_roughness: 0.85,
         ..default()
     });
+    // Glowing ring + chip stack shown on each active 3 Card Poker betting spot
+    let spot_ring_mesh = meshes.add(Torus::new(0.088, 0.106));
+    let spot_glow_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(1.0, 0.86, 0.30),
+        emissive: LinearRgba::rgb(3.2, 2.4, 0.6),
+        unlit: true,
+        ..default()
+    });
     let felt_crimson_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.40, 0.04, 0.10),
         perceptual_roughness: 0.82,
@@ -2087,6 +2099,30 @@ fn enter_casino_play(
                             Transform::from_xyz(-0.6 + s as f32 * 0.3, 1.41 + k as f32 * 0.028, -1.3)
                                 .with_scale(Vec3::new(0.07, 0.026, 0.07)),
                         ));
+                    }
+                }
+                if is_poker {
+                    for (spot, pos) in POKER_SPOTS.iter().enumerate() {
+                        t.spawn((
+                            PokerBetMarker { spot },
+                            Transform::from_xyz(pos.x, 1.352, pos.y),
+                            Visibility::Hidden,
+                        ))
+                        .with_children(|m| {
+                            m.spawn((
+                                Mesh3d(spot_ring_mesh.clone()),
+                                MeshMaterial3d(spot_glow_mat.clone()),
+                                Transform::from_scale(Vec3::new(1.0, 0.4, 1.0)),
+                            ));
+                            for k in 0..3 {
+                                m.spawn((
+                                    Mesh3d(chip_mesh.clone()),
+                                    MeshMaterial3d(chip_mats[(spot + k) % 4].clone()),
+                                    Transform::from_xyz(0.0, 0.014 + k as f32 * 0.027, 0.0)
+                                        .with_scale(Vec3::splat(0.85)),
+                                ));
+                            }
+                        });
                     }
                 }
                 // Player leather stools & overhead brass table pendant light
@@ -4150,12 +4186,24 @@ fn mk_btn(
     bg: Color,
     font_sz: f32,
 ) {
+    mk_btn_pad(parent, action, label, bg, font_sz, 11.0);
+}
+
+/// `mk_btn` with custom horizontal padding (3 Card Poker packs 12 buttons into one row).
+fn mk_btn_pad(
+    parent: &mut ChildBuilder,
+    action: CasinoActionBtn,
+    label: &str,
+    bg: Color,
+    font_sz: f32,
+    pad_x: f32,
+) {
     parent
         .spawn((
             action,
             Button,
             Node {
-                padding: UiRect::axes(Val::Px(11.0), Val::Px(6.0)),
+                padding: UiRect::axes(Val::Px(pad_x), Val::Px(6.0)),
                 border: UiRect::all(Val::Px(1.5)),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
@@ -4609,21 +4657,30 @@ fn spawn_casino_ui(
                     pk.spawn(Node {
                         flex_direction: FlexDirection::Row,
                         flex_wrap: FlexWrap::Wrap,
-                        column_gap: Val::Px(6.0),
+                        column_gap: Val::Px(4.0),
                         row_gap: Val::Px(5.0),
                         ..default()
                     })
                     .with_children(|ctrl| {
                         for bet in [5_u32, 10, 25, 50, 100] {
-                            mk_btn(ctrl, CasinoActionBtn::PkAnte(bet), &format!("{} TW", bet), Color::srgb(0.24, 0.20, 0.34), 11.0);
+                            mk_btn_pad(ctrl, CasinoActionBtn::PkAnte(bet), &format!("{} TW", bet), Color::srgb(0.24, 0.20, 0.34), 11.0, 8.0);
                         }
                         for bet in [0_u32, 5, 10, 25] {
                             let label = if bet == 0 { "PP OFF".to_string() } else { format!("PP {}", bet) };
-                            mk_btn(ctrl, CasinoActionBtn::PkPairPlus(bet), &label, Color::srgb(0.30, 0.14, 0.30), 11.0);
+                            mk_btn_pad(ctrl, CasinoActionBtn::PkPairPlus(bet), &label, Color::srgb(0.30, 0.14, 0.30), 11.0, 8.0);
                         }
-                        mk_btn(ctrl, CasinoActionBtn::PkDeal, "DEAL [SPACE]", Color::srgb(0.16, 0.56, 0.26), 11.5);
-                        mk_btn(ctrl, CasinoActionBtn::PkPlay, "PLAY [P]", Color::srgb(0.16, 0.44, 0.72), 11.5);
-                        mk_btn(ctrl, CasinoActionBtn::PkFold, "FOLD [X]", Color::srgb(0.36, 0.24, 0.28), 11.5);
+                        // DEAL / PLAY / FOLD stay together on one line, FOLD right of PLAY
+                        ctrl.spawn(Node {
+                            flex_direction: FlexDirection::Row,
+                            flex_wrap: FlexWrap::NoWrap,
+                            column_gap: Val::Px(4.0),
+                            ..default()
+                        })
+                        .with_children(|act| {
+                            mk_btn_pad(act, CasinoActionBtn::PkDeal, "DEAL [SPACE]", Color::srgb(0.16, 0.56, 0.26), 11.5, 8.0);
+                            mk_btn_pad(act, CasinoActionBtn::PkPlay, "PLAY [P]", Color::srgb(0.16, 0.44, 0.72), 11.5, 8.0);
+                            mk_btn_pad(act, CasinoActionBtn::PkFold, "FOLD [X]", Color::srgb(0.36, 0.24, 0.28), 11.5, 8.0);
+                        });
                     });
                 });
 
@@ -4678,6 +4735,10 @@ fn refresh_casino_ui(
         (Without<BjCardSlot>, Without<BjCardBackMask>),
     >,
     mut btn_q: Query<(&CasinoActionBtn, &mut BorderColor)>,
+    mut pk_chip_q: Query<
+        (&CasinoActionBtn, &mut BackgroundColor, &mut Node),
+        (Without<CasinoPanel>, Without<BjCardSlot>, Without<BjCardBackMask>),
+    >,
     mut card_q: Query<
         (&BjCardSlot, &mut Node, &Children),
         (Without<CasinoPanel>, Without<BjCardBackMask>),
@@ -4818,11 +4879,30 @@ fn refresh_casino_ui(
             CasinoActionBtn::Stipend => stats.tendy_wendies < 25,
             _ => false,
         };
-        border.0 = if active {
+        border.0 = if active && matches!(*btn, CasinoActionBtn::PkAnte(_) | CasinoActionBtn::PkPairPlus(_)) {
+            Color::srgb(1.0, 0.97, 0.80)
+        } else if active {
             Color::srgb(0.35, 1.0, 0.58)
         } else {
             Color::srgba(1.0, 0.86, 0.34, 0.65)
         };
+    }
+
+    // Poker Ante & Pair Plus: the selected chip gets a solid gold fill and a thick border
+    for (btn, mut bg, mut node) in &mut pk_chip_q {
+        let (selected, base) = match *btn {
+            CasinoActionBtn::PkAnte(b) => (b == game.pk_ante, Color::srgb(0.24, 0.20, 0.34)),
+            CasinoActionBtn::PkPairPlus(b) => (b == game.pk_pair_plus, Color::srgb(0.30, 0.14, 0.30)),
+            _ => continue,
+        };
+        let want_bg = if selected { Color::srgb(0.82, 0.56, 0.06) } else { base };
+        if bg.0 != want_bg {
+            bg.0 = want_bg;
+        }
+        let want_border = UiRect::all(Val::Px(if selected { 3.0 } else { 1.5 }));
+        if node.border != want_border {
+            node.border = want_border;
+        }
     }
 
     // Update Blackjack card nodes
@@ -4886,6 +4966,9 @@ const CARD_FLIGHT_SECS: f32 = 0.38;
 const BJ_SHOE_LOCAL: Vec3 = Vec3::new(-1.2, 1.46, -1.0);
 const BJ_TRAY_LOCAL: Vec3 = Vec3::new(1.2, 1.42, -1.0);
 const BJ_CHIP_LOCAL: Vec3 = Vec3::new(0.0, 1.36, 0.9);
+/// 3 Card Poker betting spots (table-local x, z): Pair Plus, Ante, Play, right of the player's cards.
+/// Painted into the felt by `paint_poker_felt` and marked by `PokerBetMarker` when active.
+const POKER_SPOTS: [Vec2; 3] = [Vec2::new(0.15, -0.2), Vec2::new(0.15, 0.025), Vec2::new(0.15, 0.25)];
 
 /// Fixed 12-symbol reel strips per column, preserving weighted jackpot rarity.
 const BUFFALO_STRIPS: [[usize; 12]; 3] = [
@@ -4946,6 +5029,15 @@ fn slot_cab_pose(i: usize) -> (Vec3, f32) {
 fn bj_table_pose(i: usize) -> (Vec3, Quat) {
     let (p, yaw) = BJ_TABLES[i.min(BJ_TABLES.len() - 1)];
     (CASINO_LEVEL_ORIGIN + p, Quat::from_rotation_y(yaw))
+}
+
+/// Table-local resting spot of a dealt card. 3 Card Poker shifts the player's cards left so the
+/// Pair Plus / Ante / Play spots stay visible to their right.
+fn card_local(poker: bool, is_dealer: bool, idx: usize) -> Vec3 {
+    if poker && !is_dealer {
+        return Vec3::new(-0.90 + idx as f32 * 0.32, 1.372 + idx as f32 * 0.002, 0.025);
+    }
+    bj_card_local(is_dealer, idx)
 }
 
 fn bj_card_local(is_dealer: bool, idx: usize) -> Vec3 {
@@ -5045,6 +5137,13 @@ struct Casino3dChip {
     from: Vec3,
     to: Vec3,
     sweep: Option<(f32, Vec3)>,
+}
+
+/// Glowing ring + chip stack on a 3 Card Poker betting spot (0 Pair Plus, 1 Ante, 2 Play),
+/// shown while that bet is active.
+#[derive(Component)]
+struct PokerBetMarker {
+    spot: usize,
 }
 
 #[derive(Component)]
@@ -5387,7 +5486,7 @@ fn spawn_bj_card(
     });
     let hole = face_down;
     let from = tpos + trot * BJ_SHOE_LOCAL;
-    let to = tpos + trot * bj_card_local(is_dealer, idx);
+    let to = tpos + trot * card_local(table == POKER_TABLE, is_dealer, idx);
     commands
         .spawn((
             LevelEntity,
@@ -5559,7 +5658,10 @@ fn update_casino_3d_blackjack(
     } else {
         game.bj_doubled
     };
-    if sync.chips_pending {
+    if poker {
+        // 3 Card Poker shows its bets as chip stacks on the Pair Plus / Ante / Play spots
+        sync.chips_pending = false;
+    } else if sync.chips_pending {
         sync.chips_pending = false;
         let n = chips_for(stake);
         spawn_chips(&mut commands, &fx, table, 0, n);
@@ -5697,6 +5799,26 @@ fn update_casino_3d_blackjack(
                 _ => {}
             }
         }
+    }
+}
+
+fn update_poker_bet_markers(
+    time: Res<Time<Real>>,
+    stats: Res<PlayerStats>,
+    game: Res<CasinoGameState>,
+    mut q: Query<(&PokerBetMarker, &mut Visibility, &mut Transform)>,
+) {
+    let at_table = stats.casino_open && game.station == CasinoStationKind::ThreeCardPoker;
+    let in_hand = matches!(game.pk_phase, PkPhase::Decide | PkPhase::Reveal);
+    let pulse = 1.0 + 0.06 * (time.elapsed_secs() * 5.0).sin();
+    for (m, mut vis, mut tf) in &mut q {
+        let active = match m.spot {
+            0 => game.pk_pair_plus > 0 && (at_table || in_hand),
+            1 => at_table || in_hand,
+            _ => game.pk_played && game.pk_phase != PkPhase::Betting && (at_table || in_hand),
+        };
+        *vis = if active { Visibility::Inherited } else { Visibility::Hidden };
+        tf.scale = Vec3::splat(pulse);
     }
 }
 
