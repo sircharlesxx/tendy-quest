@@ -4,6 +4,7 @@ mod billary;
 mod boss;
 mod casino;
 mod casino_arcade;
+mod casino_intro;
 mod club;
 mod chillary;
 mod city;
@@ -136,6 +137,8 @@ fn main() {
         .add_plugins(craft::CraftPlugin)
         // Pub 217 bartender (Maria), cloaked sage, "ORDER 10 BEERS" prompt & A/B portal/steps choice (pub_portal.rs).
         .add_plugins(pub_portal::PubPortalPlugin)
+        // Casino entrance cutscene: the sage greets the crew at the foot of the stairwell
+        .add_plugins(casino_intro::CasinoIntroPlugin)
         // 8-bit pixel-art spiral stairwell chiptune intro to Casino (spiral_intro.rs).
         .add_plugins(spiral_intro::SpiralIntroPlugin)
         // [I] Inventory & equipment screen, discovery, AC totals & items.json catalog (inventory.rs / items.rs).

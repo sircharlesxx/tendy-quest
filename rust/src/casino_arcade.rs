@@ -1962,7 +1962,7 @@ fn update_arcade_proximity(
     mut window_q: Query<&mut Window, With<bevy::window::PrimaryWindow>>,
     mut virtual_time: ResMut<Time<Virtual>>,
 ) {
-    if !stats.in_casino_level || stats.casino_open || stats.arcade_open || stats.jazz_tip_open || help.open {
+    if !stats.in_casino_level || stats.casino_open || stats.arcade_open || stats.jazz_tip_open || stats.casino_intro_playing || help.open {
         for e in &prompt_q {
             commands.entity(e).despawn_recursive();
         }

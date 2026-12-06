@@ -619,6 +619,7 @@ fn update_pause_menu(
             || stats.casino_open
             || stats.arcade_open
             || stats.jazz_tip_open
+            || stats.casino_intro_playing
             || stats.bartender_open
             || stats.char_select_open
             || stats.club_modal_open

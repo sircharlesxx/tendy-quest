@@ -1178,7 +1178,7 @@ fn paint_return_portal_sign() -> Image {
     c.fill_grad([34, 12, 68], [92, 18, 114]);
     c.border_frame(4, [96, 238, 255, 255]);
     c.text_centered("PUB 217", 12, 2, [255, 226, 98, 255]);
-    c.text_centered("PORTAL", 35, 2, [255, 118, 218, 255]);
+    c.text_centered("STAIRWELL", 35, 2, [255, 118, 218, 255]);
     c.into_image()
 }
 
@@ -1331,6 +1331,10 @@ struct CasinoSparkle {
     phase: f32,
 }
 
+/// Hinge of the wooden stairwell door on the south wall (swung open by `casino_intro.rs`).
+#[derive(Component)]
+pub(crate) struct CasinoEntranceDoor;
+
 #[derive(Component)]
 struct CasinoPortalSpin {
     speed: f32,
@@ -1393,7 +1397,12 @@ fn enter_casino_play(
     stats.phone_open = false;
     *sync = Casino3dSync::default();
     game.display_tw = stats.tendy_wendies as f32;
-    stats.hint_text = "WELCOME TO TENDY PALACE CASINO! Chillary Clinton deals all 3 Blackjack tables, smooth jazz plays, and Buffalo & Lucky Ladies slots await!".to_string();
+    stats.hint_text = "WELCOME TO TENDY PALACE CASINO! Blackjack with Chillary, 3 Card Poker with Billary, slots, the arcade and a live jazz band await!".to_string();
+    // Arriving down the stairwell: the sage's welcome plays first (`casino_intro.rs`)
+    if stats.casino_intro_pending {
+        stats.casino_intro_pending = false;
+        stats.casino_intro_playing = true;
+    }
     stats.hint_bump = stats.hint_bump.wrapping_add(1);
 
     for (mut node, mut vis) in &mut hud_q {
@@ -1957,16 +1966,16 @@ fn enter_casino_play(
         CasinoLevelEntity,
         Mesh3d(unit_box.clone()),
         MeshMaterial3d(gold_trim_mat.clone()),
-        Transform::from_translation(orig + Vec3::new(0.0, 0.015, 0.0))
-            .with_scale(Vec3::new(5.4, 0.03, 39.0)),
+        Transform::from_translation(orig + Vec3::new(0.0, 0.015, 1.3))
+            .with_scale(Vec3::new(5.4, 0.03, 41.4)),
     ));
     commands.spawn((
         LevelEntity,
         CasinoLevelEntity,
         Mesh3d(unit_box.clone()),
         MeshMaterial3d(red_runner_mat.clone()),
-        Transform::from_translation(orig + Vec3::new(0.0, 0.025, 0.0))
-            .with_scale(Vec3::new(4.8, 0.03, 38.6)),
+        Transform::from_translation(orig + Vec3::new(0.0, 0.025, 1.3))
+            .with_scale(Vec3::new(4.8, 0.03, 41.2)),
     ));
     for sx in [-8.5_f32, 8.5] {
         for sz in [-12.0_f32, -4.0, 4.0, 12.0] {
@@ -2759,33 +2768,99 @@ fn enter_casino_play(
         Transform::from_translation(cashier_p + Vec3::Y * 1.92).with_scale(Vec3::splat(0.30)),
     ));
 
-    // SOUTH WALL: Swirling Magic Return Portal to Pub 217
-    let port_p = orig + Vec3::new(0.0, 2.8, 20.6);
+    // SOUTH WALL: heavy wooden door at the foot of the Pub 217 stairwell. The crew comes through
+    // it in the entrance cutscene (`casino_intro.rs`); it's locked from this side.
+    let _ = (portal_core_mat, portal_ring_mesh, neon_cyan_mat);
+    let door_wood = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.30, 0.17, 0.08),
+        perceptual_roughness: 0.85,
+        ..default()
+    });
+    let door_frame_wood = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.18, 0.10, 0.05),
+        perceptual_roughness: 0.9,
+        ..default()
+    });
+    let stair_dark = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.02, 0.015, 0.01),
+        unlit: true,
+        ..default()
+    });
+    // Dark stairwell behind the doorway (seen when the door swings open)
     commands.spawn((
         LevelEntity,
         CasinoLevelEntity,
-        Mesh3d(unit_cyl.clone()),
-        MeshMaterial3d(portal_core_mat),
-        Transform::from_translation(port_p)
-            .with_rotation(Quat::from_rotation_x(FRAC_PI_2))
-            .with_scale(Vec3::new(2.05, 0.14, 2.55)),
+        Mesh3d(unit_box.clone()),
+        MeshMaterial3d(stair_dark),
+        Transform::from_translation(orig + Vec3::new(0.0, 2.1, 21.97)).with_scale(Vec3::new(2.8, 4.2, 0.04)),
     ));
+    // Frame: two posts and a lintel
+    for (x, y, sx, sy) in [(-1.6_f32, 2.25_f32, 0.32_f32, 4.5_f32), (1.6, 2.25, 0.32, 4.5), (0.0, 4.4, 3.52, 0.34)] {
+        commands.spawn((
+            LevelEntity,
+            CasinoLevelEntity,
+            Mesh3d(unit_box.clone()),
+            MeshMaterial3d(door_frame_wood.clone()),
+            Transform::from_translation(orig + Vec3::new(x, y, 21.82)).with_scale(Vec3::new(sx, sy, 0.36)),
+        ));
+    }
+    // Door leaf on its hinge (left post); `CasinoEntranceDoor` swings it open in the cutscene
+    commands
+        .spawn((
+            LevelEntity,
+            CasinoLevelEntity,
+            CasinoEntranceDoor,
+            Transform::from_translation(orig + Vec3::new(-1.42, 0.0, 21.84)),
+            Visibility::default(),
+        ))
+        .with_children(|d| {
+            d.spawn((
+                Mesh3d(unit_box.clone()),
+                MeshMaterial3d(door_wood.clone()),
+                Transform::from_xyz(1.42, 2.1, 0.0).with_scale(Vec3::new(2.84, 4.2, 0.14)),
+            ));
+            // Vertical planks
+            for k in 0..5 {
+                d.spawn((
+                    Mesh3d(unit_box.clone()),
+                    MeshMaterial3d(door_frame_wood.clone()),
+                    Transform::from_xyz(0.29 + k as f32 * 0.565, 2.1, -0.075).with_scale(Vec3::new(0.03, 4.1, 0.02)),
+                ));
+            }
+            // Iron straps & ring pull
+            for y in [0.9_f32, 3.3] {
+                d.spawn((
+                    Mesh3d(unit_box.clone()),
+                    MeshMaterial3d(dark_metal_mat.clone()),
+                    Transform::from_xyz(1.1, y, -0.08).with_scale(Vec3::new(2.1, 0.14, 0.03)),
+                ));
+            }
+            d.spawn((
+                Mesh3d(meshes.add(Torus::new(0.07, 0.10))),
+                MeshMaterial3d(gold_trim_mat.clone()),
+                Transform::from_xyz(2.45, 2.0, -0.11).with_rotation(Quat::from_rotation_x(FRAC_PI_2)),
+            ));
+        });
+    // Warm lamps either side of the door
+    for x in [-2.3_f32, 2.3] {
+        commands.spawn((
+            LevelEntity,
+            CasinoLevelEntity,
+            Mesh3d(unit_sphere.clone()),
+            MeshMaterial3d(neon_gold_mat.clone()),
+            Transform::from_translation(orig + Vec3::new(x, 3.2, 21.85)).with_scale(Vec3::splat(0.16)),
+        ));
+    }
     commands.spawn((
         LevelEntity,
         CasinoLevelEntity,
-        CasinoPortalSpin { speed: 1.8 },
-        Mesh3d(portal_ring_mesh.clone()),
-        MeshMaterial3d(neon_pink_mat.clone()),
-        Transform::from_translation(port_p).with_scale(Vec3::new(1.05, 1.25, 1.0)),
-    ));
-    commands.spawn((
-        LevelEntity,
-        CasinoLevelEntity,
-        CasinoPortalSpin { speed: -2.4 },
-        Mesh3d(portal_ring_mesh),
-        MeshMaterial3d(neon_cyan_mat),
-        Transform::from_translation(port_p + Vec3::new(0.0, 0.0, -0.15))
-            .with_scale(Vec3::new(0.84, 1.02, 1.0)),
+        PointLight {
+            color: Color::srgb(1.0, 0.78, 0.45),
+            intensity: 90_000.0,
+            range: 9.0,
+            ..default()
+        },
+        Transform::from_translation(orig + Vec3::new(0.0, 3.6, 20.4)),
     ));
     commands.spawn((
         LevelEntity,
@@ -2805,7 +2880,7 @@ fn enter_casino_play(
             .with_scale(Vec3::new(3.65, 1.40, 0.06)),
     ));
 
-    // Glowing floor rings: 3 Blackjack tables, 8 Slot cabinets, the Cashier and the Pub 217 portal
+    // Glowing floor rings: card tables, 8 Slot cabinets and the Cashier (the stairwell door is locked)
     let mut stations: Vec<(CasinoStationKind, usize, Vec3, Color)> = Vec::new();
     for (ti, (tp, yaw)) in BJ_TABLES.iter().enumerate() {
         let p = *tp + Quat::from_rotation_y(*yaw) * Vec3::new(0.0, 0.16, 3.0);
@@ -2825,7 +2900,6 @@ fn enter_casino_play(
         }
     }
     stations.push((CasinoStationKind::Cashier, 0, Vec3::new(0.0, 0.16, -13.2), Color::srgb(0.98, 0.88, 0.34)));
-    stations.push((CasinoStationKind::ReturnPortal, 0, Vec3::new(0.0, 0.16, 17.8), Color::srgb(0.32, 0.94, 1.0)));
     for (kind, idx, local_p, color) in stations {
         let l = color.to_linear();
         let mat = materials.add(StandardMaterial {
@@ -4100,7 +4174,7 @@ fn update_casino_stations(
     let Some(art) = art else {
         return;
     };
-    if !stats.in_casino_level || stats.casino_open || stats.arcade_open || help.open {
+    if !stats.in_casino_level || stats.casino_open || stats.arcade_open || stats.casino_intro_playing || help.open {
         for e in &prompt_q {
             commands.entity(e).despawn_recursive();
         }
@@ -6621,7 +6695,7 @@ fn update_casino_summon_city_squad(
     mut btn_q: Query<(&Interaction, &mut BackgroundColor, &mut BorderColor), With<CasinoSummonBtn>>,
     mut text_q: Query<&mut Text, With<CasinoSummonText>>,
 ) {
-    let hidden = stats.casino_open || stats.arcade_open || help.open;
+    let hidden = stats.casino_open || stats.arcade_open || stats.casino_intro_playing || help.open;
     for mut node in &mut root_q {
         let want = if hidden { Display::None } else { Display::Flex };
         if node.display != want {

@@ -510,7 +510,7 @@ fn objective_line(stats: &PlayerStats) -> String {
             .to_string();
     }
     if stats.in_casino_level {
-        return "> TENDY PALACE CASINO: Blackjack, Buffalo & Lucky Ladies Slots (TW) | South Portal -> Pub 217"
+        return "> TENDY PALACE CASINO: Find the 8 lost tarot cards | Blackjack, 3 Card Poker, Slots & Arcade (TW)"
             .to_string();
     }
     if stats.in_city {
@@ -1253,6 +1253,21 @@ pub fn check_url_test_mode(
                 crate::city::PUB217_ANCHOR + Vec3::new(-5.8, 0.0, -0.8) * crate::city::PUB217_SCALE;
             stats.saved_casino_city_scale = 1.8;
             next_state.set_from_black(GameState::ClubPlay);
+        }
+        // `?casino_intro=1`: QA/dev link for the casino entrance cutscene (the sage's welcome),
+        // then Level 3 as normal.
+        25 => {
+            stats.in_city = false;
+            stats.in_casino_level = true;
+            stats.player_scale = 1.8;
+            stats.free_roam = true;
+            stats.lexie_defeated = true;
+            stats.scooter_app_unlocked = true;
+            stats.saved_city_pos =
+                crate::city::PUB217_ANCHOR + Vec3::new(-5.8, 0.0, -0.8) * crate::city::PUB217_SCALE;
+            stats.saved_casino_city_scale = 1.8;
+            stats.casino_intro_pending = true;
+            next_state.set_from_black(GameState::CasinoPlay);
         }
         _ => {}
     }
