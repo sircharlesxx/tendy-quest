@@ -27,6 +27,7 @@ mod scooter;
 mod shapes;
 mod skatepark;
 mod skip;
+mod spiral_intro;
 mod state;
 mod stunts;
 mod tj;
@@ -130,6 +131,7 @@ fn main() {
         .add_plugins(craft::CraftPlugin)
         // Pub 217 Maria bartender, "ORDER 10 BEERS" prompt & Women's Bathroom Portal cutscene (pub_portal.rs).
         .add_plugins(pub_portal::PubPortalPlugin)
+        .add_plugins(spiral_intro::SpiralIntroPlugin)
         // Distributed Free Mode P2P multiplayer (WebRTC mesh via public WebTorrent trackers, inert outside Free Mode; see net.rs).
         .add_plugins(net::NetPlugin)
         // Skate park on Greene Square + the lot south of it: pieces, ride physics, grinds (skatepark.rs).

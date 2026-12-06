@@ -483,6 +483,8 @@
       let headphoneTimer = null;
       let headphoneStep = 0;
       let jazzTimer = null;
+      // 8-bit dungeon chiptune sequencer (spiral stairwell intro).
+      let chipTimer = null;
       let lexieRpgTimer = null;
       let lexieRpgStep = 0;
 
@@ -534,7 +536,7 @@
 
       function stopSpecialAudio() {
         try {
-          const timers = [bossTimer, vikingTimer, headphoneTimer, jazzTimer, lexieRpgTimer];
+          const timers = [bossTimer, vikingTimer, headphoneTimer, jazzTimer, lexieRpgTimer, chipTimer];
           const oscs = [droneOsc1, droneOsc2];
           const oldDrone = droneGain;
           const oldBus = musicBus;
@@ -544,6 +546,7 @@
           headphoneTimer = null;
           jazzTimer = null;
           lexieRpgTimer = null;
+          chipTimer = null;
           droneOsc1 = null;
           droneOsc2 = null;
           droneGain = null;
@@ -1286,6 +1289,22 @@
           mkResNoise("bandpass", 0.0, 0.16, 0.36, 900, 260, 1.2);
           return true;
         }
+        // Pub 217 bathroom door rattling against its frame (soft, then hard as the portal builds).
+        // NES-style dialogue blip for the 8-bit text box.
+        if (name === "text_blip") {
+          mkOsc("square", 1320, 1180, 0.028, 0.05);
+          return true;
+        }
+        if (name === "door_rattle") {
+          mkOsc("square", 96, 62, 0.06, 0.07);
+          mkResNoise("bandpass", 0.0, 0.08, 0.12, 760, 320, 1.4);
+          return true;
+        }
+        if (name === "door_rattle_hard") {
+          mkOsc("sawtooth", 118, 46, 0.10, 0.16);
+          mkResNoise("bandpass", 0.0, 0.10, 0.26, 860, 260, 1.3);
+          return true;
+        }
         if (name === "portal_suck") {
           mkOsc("sine", 140, 880, 0.95, 0.24);
           mkOsc("triangle", 220, 1180, 0.85, 0.16);
@@ -1406,6 +1425,88 @@
           } catch (_) {}
           unlockAndMaybeStart();
           startStartMenuSource();
+        },
+        // 8-bit dungeon descent: square-wave lead in A harmonic minor, triangle bass, noise
+        // hats/snare and a triangle kick, sequenced in 16th notes (~100 BPM).
+        playChiptuneMusic() {
+          if (isTrackRestart("chiptune")) return;
+          stopSpecialAudio();
+          bgmRequested = true;
+          preloadAll();
+          unlockAndMaybeStart();
+          startLoops();
+          try {
+            const ac = ensureCtx();
+            if (!ac || !masterGain) return;
+            const out = newMusicBus(ac);
+            if (bgmGain) rampGain(bgmGain.gain, 0.0, MUSIC_FADE_S);
+            if (ambGain) rampGain(ambGain.gain, 0.0, MUSIC_FADE_S);
+            const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+            const note = (type, m, at, dur, vol) => {
+              const o = ac.createOscillator();
+              const g = ac.createGain();
+              o.type = type;
+              o.frequency.setValueAtTime(hz(m), at);
+              g.gain.setValueAtTime(vol, at);
+              g.gain.setValueAtTime(vol, at + dur * 0.7);
+              g.gain.linearRampToValueAtTime(0.0001, at + dur);
+              o.connect(g);
+              g.connect(out);
+              o.start(at);
+              o.stop(at + dur + 0.02);
+            };
+            const noise = (at, dur, vol, hp) => {
+              const len = Math.max(1, Math.floor(ac.sampleRate * dur));
+              const buf = ac.createBuffer(1, len, ac.sampleRate);
+              const d = buf.getChannelData(0);
+              for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+              const src = ac.createBufferSource();
+              src.buffer = buf;
+              const f = ac.createBiquadFilter();
+              f.type = "highpass";
+              f.frequency.value = hp;
+              const g = ac.createGain();
+              g.gain.value = vol;
+              src.connect(f);
+              f.connect(g);
+              g.connect(out);
+              src.start(at);
+            };
+            const kick = (at) => {
+              const o = ac.createOscillator();
+              const g = ac.createGain();
+              o.type = "triangle";
+              o.frequency.setValueAtTime(150, at);
+              o.frequency.exponentialRampToValueAtTime(40, at + 0.12);
+              g.gain.setValueAtTime(0.32, at);
+              g.gain.exponentialRampToValueAtTime(0.0008, at + 0.14);
+              o.connect(g);
+              g.connect(out);
+              o.start(at);
+              o.stop(at + 0.16);
+            };
+            const STEP = 0.15;
+            const lead = [69, 0, 72, 0, 76, 0, 74, 72, 71, 0, 72, 0, 69, 0, 0, 0,
+                          69, 0, 72, 0, 77, 0, 76, 74, 72, 0, 71, 0, 68, 0, 0, 0,
+                          81, 0, 80, 0, 81, 0, 76, 0, 77, 0, 76, 0, 74, 0, 72, 0,
+                          71, 0, 72, 74, 76, 0, 72, 0, 68, 0, 71, 0, 69, 0, 0, 0];
+            const bass = [45, 45, 41, 41, 38, 38, 40, 40];
+            let s = 0;
+            const tick = () => {
+              const at = ac.currentTime + 0.05;
+              const i = s % lead.length;
+              if (lead[i]) note("square", lead[i], at, STEP * 1.6, 0.045);
+              if (i % 2 === 0) note("triangle", bass[Math.floor(i / 8) % bass.length], at, STEP * 1.8, 0.16);
+              if (i % 4 === 2) noise(at, 0.03, 0.05, 7000);
+              if (i % 16 === 8) noise(at, 0.10, 0.12, 1800);
+              if (i % 16 === 0) kick(at);
+              // Echoing arpeggio an octave up on the off-beats for that dungeon shimmer
+              if (i % 8 === 5) note("square", bass[Math.floor(i / 8) % bass.length] + 24, at, STEP * 0.6, 0.02);
+              s++;
+            };
+            tick();
+            chipTimer = setInterval(tick, STEP * 1000);
+          } catch (_) {}
         },
         playCutsceneMusic() {
           if (isTrackRestart("cutscene")) return;
@@ -2637,6 +2738,8 @@
           wise_midget: { pitch: 1.24, rate: 0.90, volume: 1.0, g: "m" },
           // Voice profile for Velvet Disco Club dancers.
           stripper: { pitch: 1.28, rate: 1.03, volume: 1.0, g: "f" },
+          // Voice profile for the cloaked sage in the Pub 217 portal cutscene: deep and slow.
+          sage: { pitch: 0.45, rate: 0.80, volume: 1.0, g: "m" },
         },
         // Mood variants keep their dramatic tuning but speak with the base character's voice.
         _VOICE_MOODS: {
@@ -2653,7 +2756,7 @@
           stan_god_chant: { pitch: 0.34, rate: 0.90, volume: 1.0 },
         },
         // Fixed order so the cast is deterministic for a given installed voice list.
-        _VOICE_ORDER: ["stan", "narrator", "mom", "lexie", "tj", "derek", "nate", "glenn", "mike", "chillary", "bartender", "wise_midget", "stripper"],
+        _VOICE_ORDER: ["stan", "narrator", "mom", "lexie", "tj", "derek", "nate", "glenn", "mike", "chillary", "bartender", "wise_midget", "stripper", "sage"],
         _voiceCast: null,
         _voiceCastKey: "",
         _voiceCastLocked: false,

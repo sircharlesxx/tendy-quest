@@ -57,7 +57,8 @@ impl Plugin for PubPortalPlugin {
             .add_systems(OnExit(GameState::PubPortalCutscene), exit_pub_portal_cutscene)
             .add_systems(
                 Update,
-                update_pub_portal_cutscene
+                (update_pub_portal_cutscene, handle_pub_portal_choice)
+                    .chain()
                     .run_if(in_state(GameState::PubPortalCutscene))
                     .run_if(sim_running),
             );
@@ -999,7 +1000,7 @@ const PATRON_START_TIMES: [f32; PATRON_COUNT] = [0.5, 3.2, 6.4, 9.2, 12.0, 14.8]
 const PATRON_WALK_SECS: f32 = 4.2;
 
 #[derive(Component)]
-struct PubPortalCutsceneEntity;
+pub(crate) struct PubPortalCutsceneEntity;
 
 #[derive(Component)]
 struct PubPortalCutsceneOverlay;
@@ -1041,6 +1042,12 @@ enum PubPortalAnim {
     Patron(usize),
     /// Glowing flying poker chips whipped toward the neon portal (0..10)
     FlyingProp { idx: usize, base: Vec3 },
+    /// Cloaked sage with glowing green eyes who walks in during `SAGE_INTRO_BEAT` and speaks in `SAGE_BEAT`
+    Sage,
+    /// The Miller Lite bottle the sage steals, carries and smashes
+    MillerLite,
+    /// Dust puffs from the smashed bottle (0..DUST_PUFFS)
+    Dust(usize),
 }
 
 #[derive(Resource, Default)]
@@ -1050,10 +1057,16 @@ pub struct PubPortalCutsceneState {
     total_t: f32,
     slam_played: bool,
     beat0_spoken: bool,
+    /// A/B menu is on screen (shown when the rattle beat ends)
+    menu_open: bool,
+    choice: Option<PubPortalChoice>,
+    next_rattle_t: f32,
+    sage_smash_played: bool,
+    sage_reappear_played: bool,
 }
 
 /// (speaker, dialogue, voice_profile, min_seconds)
-const PUB_PORTAL_BEATS: [(&str, &str, &str, f32); 6] = [
+const PUB_PORTAL_BEATS: [(&str, &str, &str, f32); 12] = [
     (
         "STAN",
         "Ten ice-cold beers and a full beer tower! Alright boys, settle this right now: what is the greatest movie of all time?",
@@ -1079,10 +1092,40 @@ const PUB_PORTAL_BEATS: [(&str, &str, &str, f32); 6] = [
         5.0,
     ),
     (
-        "STAN",
-        "Wait a second... let's check this out.",
-        "stan",
+        "NARRATOR",
+        "No sooner than these words stumble out of Glenn's mouth, you see a stranger in the corner leave his seat, steal a Miller Lite bottle from a neighboring table and saunters past....",
+        "narrator",
+        7.0,
+    ),
+    (
+        "NARRATOR",
+        "The loud bar drowns out his shallow breath and mumbled words but somehow amongst the noise you hear...",
+        "narrator",
+        3.0,
+    ),
+    (
+        "MYSTERIOUS SAGE",
+        "Drink deep, young Vikings... but know this: what enters that door does not return the same.",
+        "sage",
         4.0,
+    ),
+    (
+        "NARRATOR",
+        "He throws his poached bottle of Miller Lite on the ground, it explodes in a cloud of dust and you see him teleport behind the bar and take the steps down.",
+        "narrator",
+        7.2,
+    ),
+    (
+        "STAN",
+        "WTF?",
+        "stan",
+        2.4,
+    ),
+    (
+        "NARRATOR",
+        "The women's bathroom door begins to glow and rattle, louder and louder. You feel its ethereal tentacles begin to pull on your soul, beckoning to you, pleading with you to enter...",
+        "narrator",
+        6.0,
     ),
     (
         "TJ, NATE, GLENN & STAN",
@@ -1090,7 +1133,213 @@ const PUB_PORTAL_BEATS: [(&str, &str, &str, f32); 6] = [
         "tj_upset",
         5.0,
     ),
+    (
+        "NARRATOR",
+        "You succeed the will save and one by one, you slip behind the bar and follow the cloaked figure down the steps.",
+        "narrator",
+        9.6,
+    ),
 ];
+
+/// After the sage: Stan's reaction, the rattling door (ends on the A/B choice), then one of the
+/// two outcomes. `PORTAL_BEAT` leads to Level 5 (Craft), `STEPS_BEAT` to the Casino.
+const WTF_BEAT: u8 = 8;
+const RATTLE_BEAT: u8 = 9;
+const PORTAL_BEAT: u8 = 10;
+const STEPS_BEAT: u8 = 11;
+/// Seconds for the door rattle to build to full intensity.
+const RATTLE_BUILD_SECS: f32 = 6.0;
+
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+enum PubPortalChoice {
+    /// A) Give in and enter the portal -> Level 5 (Craft)
+    EnterPortal,
+    /// B) Resist and follow the sage down the steps -> Casino
+    FollowSage,
+}
+
+#[derive(Component)]
+struct PubPortalChoiceMenu;
+
+/// Crew route behind the bar for the `STEPS_BEAT` outcome (stage-local).
+const FOLLOW_SPEED: f32 = 2.1;
+const FOLLOW_STAGGER: f32 = 0.55;
+const FOLLOW_STEP_SECS: f32 = 0.6;
+/// Walk order: Stan, TJ, Nate, Glenn.
+const FOLLOW_ORDER: [usize; 4] = [0, 1, 2, 3];
+
+/// Polyline waypoints from each guy's standing spot around the table and bar end to the top of
+/// the steps (Nate & Glenn loop around the front of the table first).
+fn follow_waypoints(gi: usize) -> Vec<Vec3> {
+    let mut pts = vec![STAND_SPOTS[gi]];
+    if gi >= 2 {
+        pts.push(Vec3::new(0.0, 0.0, 2.2));
+    }
+    pts.push(Vec3::new(-5.2, 0.0, 1.0));
+    pts.push(Vec3::new(-7.0, 0.0, 0.8));
+    pts.push(SAGE_BEHIND_BAR);
+    pts
+}
+
+/// Guy position + yaw while following the sage behind the bar and down the steps, or `None` once
+/// he has disappeared down the stairwell.
+fn guy_follow_pose(gi: usize, bt: f32, model_neg_z: bool) -> Option<(Vec3, f32)> {
+    let order = FOLLOW_ORDER.iter().position(|&g| g == gi).unwrap_or(gi);
+    let local = bt - order as f32 * FOLLOW_STAGGER;
+    let pts = follow_waypoints(gi);
+    if local <= 0.0 {
+        return Some((pts[0], yaw_toward(pts[0], pts[1], model_neg_z)));
+    }
+    let mut dist = local * FOLLOW_SPEED;
+    for w in pts.windows(2) {
+        let seg = w[0].distance(w[1]);
+        if dist <= seg {
+            let p = w[0].lerp(w[1], dist / seg.max(0.001));
+            return Some((p, yaw_toward(w[0], w[1], model_neg_z)));
+        }
+        dist -= seg;
+    }
+    // Down the steps, one heavy step at a time (same stairwell as the sage)
+    let total: f32 = pts.windows(2).map(|w| w[0].distance(w[1])).sum();
+    let st = (local - total / FOLLOW_SPEED) / FOLLOW_STEP_SECS;
+    if st >= SAGE_STEPS as f32 {
+        return None;
+    }
+    let step = st.floor();
+    let f = st - step;
+    let drop = smoothstep01((f - 0.25) / 0.5);
+    let run = (step + smoothstep01(f / 0.7)) * SAGE_STEP_RUN;
+    let y = -(step + drop) * SAGE_STEP_DROP + (f * PI).sin() * 0.06;
+    let down_yaw = yaw_toward(SAGE_BEHIND_BAR, SAGE_BEHIND_BAR - Vec3::X, model_neg_z);
+    Some((SAGE_BEHIND_BAR + Vec3::new(-run, y, 0.0), down_yaw))
+}
+
+/// A/B choice card shown when the rattle beat ends.
+fn spawn_portal_choice_menu(commands: &mut Commands) {
+    commands
+        .spawn((
+            PubPortalCutsceneOverlay,
+            PubPortalChoiceMenu,
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                padding: UiRect::horizontal(Val::Px(16.0)),
+                ..default()
+            },
+            GlobalZIndex(40),
+        ))
+        .with_children(|root| {
+            root.spawn((
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(12.0),
+                    padding: UiRect::all(Val::Px(20.0)),
+                    border: UiRect::all(Val::Px(2.0)),
+                    max_width: Val::Px(640.0),
+                    width: Val::Percent(100.0),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.03, 0.02, 0.06, 0.92)),
+                BorderColor(Color::srgb(0.35, 1.0, 0.45)),
+                BorderRadius::all(Val::Px(14.0)),
+            ))
+            .with_children(|card| {
+                card.spawn((
+                    Text::new("WHAT DO YOU DO?"),
+                    TextFont { font_size: 20.0, ..default() },
+                    TextColor(Color::srgb(0.55, 1.0, 0.6)),
+                ));
+                for (choice, label, bg, border) in [
+                    (
+                        PubPortalChoice::EnterPortal,
+                        "A)  Allow the urge to overcome you and enter the portal  [A]",
+                        Color::srgb(0.48, 0.10, 0.42),
+                        Color::srgb(1.0, 0.45, 0.85),
+                    ),
+                    (
+                        PubPortalChoice::FollowSage,
+                        "B)  Resist the urge, follow the cloaked figure behind the bar and down the steps  [B]",
+                        Color::srgb(0.08, 0.26, 0.14),
+                        Color::srgb(0.35, 1.0, 0.45),
+                    ),
+                ] {
+                    card.spawn((
+                        choice,
+                        Button,
+                        Node {
+                            padding: UiRect::axes(Val::Px(16.0), Val::Px(12.0)),
+                            border: UiRect::all(Val::Px(2.0)),
+                            ..default()
+                        },
+                        BackgroundColor(bg),
+                        BorderColor(border),
+                        BorderRadius::all(Val::Px(8.0)),
+                    ))
+                    .with_children(|b| {
+                        b.spawn((
+                            Text::new(label),
+                            TextFont { font_size: 15.0, ..default() },
+                            TextColor(Color::WHITE),
+                        ));
+                    });
+                }
+            });
+        });
+}
+
+/// Handles the A/B choice: closes the menu and plays the chosen outcome beat.
+fn handle_pub_portal_choice(
+    mut commands: Commands,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut p_state: ResMut<PubPortalCutsceneState>,
+    btn_q: Query<(&Interaction, &PubPortalChoice), Changed<Interaction>>,
+    menu_q: Query<Entity, With<PubPortalChoiceMenu>>,
+    mut spk_q: Query<&mut Text, (With<PubPortalSpeakerText>, Without<PubPortalSubText>)>,
+    mut sub_q: Query<&mut Text, (With<PubPortalSubText>, Without<PubPortalSpeakerText>)>,
+) {
+    if !p_state.menu_open {
+        return;
+    }
+    let mut chosen = None;
+    if keys.just_pressed(KeyCode::KeyA) || keys.just_pressed(KeyCode::Digit1) {
+        chosen = Some(PubPortalChoice::EnterPortal);
+    } else if keys.just_pressed(KeyCode::KeyB) || keys.just_pressed(KeyCode::Digit2) {
+        chosen = Some(PubPortalChoice::FollowSage);
+    }
+    for (inter, c) in &btn_q {
+        if *inter == Interaction::Pressed {
+            chosen = Some(*c);
+        }
+    }
+    let Some(c) = chosen else {
+        return;
+    };
+    for e in &menu_q {
+        commands.entity(e).despawn_recursive();
+    }
+    p_state.menu_open = false;
+    p_state.choice = Some(c);
+    p_state.beat = match c {
+        PubPortalChoice::EnterPortal => PORTAL_BEAT,
+        PubPortalChoice::FollowSage => STEPS_BEAT,
+    };
+    p_state.beat_t = 0.0;
+    play_sfx(match c {
+        PubPortalChoice::EnterPortal => "portal_warp",
+        PubPortalChoice::FollowSage => "step",
+    });
+    let (spk, line, voice, _) = PUB_PORTAL_BEATS[p_state.beat as usize];
+    speak_voice(line, voice);
+    if let Ok(mut sp) = spk_q.get_single_mut() {
+        sp.0 = spk.to_string();
+    }
+    if let Ok(mut sub) = sub_q.get_single_mut() {
+        sub.0 = format!("\"{}\"", line);
+    }
+}
 
 const TABLE_CENTER: Vec3 = Vec3::new(0.0, 0.0, 0.6);
 const DOOR_POS: Vec3 = Vec3::new(0.0, 0.0, -5.8);
@@ -1114,6 +1363,147 @@ fn yaw_toward(from: Vec3, target: Vec3, model_neg_z: bool) -> f32 {
         (-dx).atan2(-dz)
     } else {
         dx.atan2(dz)
+    }
+}
+
+/// Sage sequence between Glenn's and Stan's lines: the narrator sets it up while the stranger
+/// gets up and steals a bottle, the narrator hears him, he speaks, then smashes the bottle and
+/// vanishes down the steps behind the bar. Beats after the sequence keep their original
+/// animation cues by being shifted back by `SAGE_BEAT_COUNT` in the update.
+const SAGE_INTRO_BEAT: u8 = 4;
+const SAGE_HEAR_BEAT: u8 = 5;
+const SAGE_BEAT: u8 = 6;
+const SAGE_EXIT_BEAT: u8 = 7;
+const SAGE_BEAT_COUNT: u8 = 4;
+/// Stranger's seat in the corner, the neighboring table he steals from, and where he stops to talk.
+const SAGE_SEAT: Vec3 = Vec3::new(5.6, 0.0, -0.5);
+const SAGE_CORNER_TABLE: Vec3 = Vec3::new(5.6, 0.0, 0.3);
+const SAGE_NEIGHBOR_TABLE: Vec3 = Vec3::new(3.7, 0.0, -1.3);
+const SAGE_GRAB_SPOT: Vec3 = Vec3::new(3.9, 0.0, -1.95);
+const SAGE_STOP: Vec3 = Vec3::new(1.0, 0.0, -1.8);
+/// Behind the bar (bar spans x -6.55..-5.45): where he reappears and where the steps lead down.
+const SAGE_BEHIND_BAR: Vec3 = Vec3::new(-6.85, 0.0, -0.45);
+/// Each step down: how far he moves away from the bar and how far he drops.
+const SAGE_STEP_RUN: f32 = 0.24;
+const SAGE_STEP_DROP: f32 = 0.46;
+const SAGE_STEPS: usize = 5;
+/// Intro beat timeline (seconds): stand up, walk to the table, grab, saunter over.
+const SAGE_STAND_T: f32 = 1.0;
+const SAGE_REACH_T: f32 = 3.0;
+const SAGE_GRAB_T: f32 = 3.3;
+const SAGE_LEAVE_T: f32 = 3.6;
+const SAGE_ARRIVE_T: f32 = 6.6;
+/// Exit beat timeline (seconds): throw, vanish, reappear behind the bar, walk down the steps.
+const SAGE_THROW_T: f32 = 0.55;
+const SAGE_REAPPEAR_T: f32 = 1.15;
+/// After reappearing he turns back to stare at the crew before starting down the steps.
+const SAGE_STARE_T: f32 = 2.2;
+const SAGE_STEP_SECS: f32 = 0.85;
+const SAGE_DOWN_T: f32 = SAGE_STARE_T + SAGE_STEP_SECS * SAGE_STEPS as f32;
+const DUST_PUFFS: usize = 9;
+const DUST_SECS: f32 = 2.6;
+/// Bottle held at the sage's right side (sage-local, +Z forward).
+const SAGE_HAND: Vec3 = Vec3::new(0.30, 1.02, 0.20);
+
+fn smoothstep01(u: f32) -> f32 {
+    let u = u.clamp(0.0, 1.0);
+    u * u * (3.0 - 2.0 * u)
+}
+
+fn blend_yaw(a: f32, b: f32, w: f32) -> f32 {
+    a + ((b - a + PI).rem_euclid(TAU) - PI) * w.clamp(0.0, 1.0)
+}
+
+/// Sage position (stage-local), yaw and uniform scale for the current beat, or `None` when hidden.
+fn sage_pose(raw_beat: u8, bt: f32, t: f32) -> Option<(Vec3, f32, f32)> {
+    let face_table = yaw_toward(SAGE_STOP, TABLE_CENTER, false);
+    let (pos, yaw) = match raw_beat {
+        SAGE_INTRO_BEAT => {
+            let seat_yaw = yaw_toward(SAGE_SEAT, TABLE_CENTER, false);
+            if bt < SAGE_STAND_T {
+                // Rising out of his corner seat
+                let u = smoothstep01(bt / SAGE_STAND_T);
+                (SAGE_SEAT + Vec3::Y * (-0.35 * (1.0 - u)), seat_yaw)
+            } else if bt < SAGE_REACH_T {
+                let u = smoothstep01((bt - SAGE_STAND_T) / (SAGE_REACH_T - SAGE_STAND_T));
+                let walk = yaw_toward(SAGE_SEAT, SAGE_GRAB_SPOT, false);
+                (SAGE_SEAT.lerp(SAGE_GRAB_SPOT, u), blend_yaw(seat_yaw, walk, u * 4.0))
+            } else if bt < SAGE_LEAVE_T {
+                // Reaching over the neighbor's table
+                (SAGE_GRAB_SPOT, yaw_toward(SAGE_GRAB_SPOT, SAGE_NEIGHBOR_TABLE, false))
+            } else {
+                let u = smoothstep01((bt - SAGE_LEAVE_T) / (SAGE_ARRIVE_T - SAGE_LEAVE_T));
+                let walk = yaw_toward(SAGE_GRAB_SPOT, SAGE_STOP, false);
+                // Slight saunter sway while walking
+                let sway = (bt * 5.0).sin() * 0.12 * (1.0 - u);
+                (SAGE_GRAB_SPOT.lerp(SAGE_STOP, u), blend_yaw(walk, face_table, (u - 0.8) / 0.2) + sway)
+            }
+        }
+        SAGE_HEAR_BEAT | SAGE_BEAT => (SAGE_STOP, face_table),
+        SAGE_EXIT_BEAT => {
+            if bt < SAGE_THROW_T {
+                (SAGE_STOP, face_table)
+            } else if bt < SAGE_REAPPEAR_T {
+                return None; // teleporting
+            } else if bt < SAGE_DOWN_T {
+                let down_yaw = -FRAC_PI_2; // facing -X, down the steps
+                let back_yaw = yaw_toward(SAGE_BEHIND_BAR, TABLE_CENTER, false);
+                if bt < SAGE_STARE_T {
+                    // Materialises at the top of the steps, staring back at the crew
+                    (SAGE_BEHIND_BAR, back_yaw)
+                } else {
+                    // Heavy, deliberate steps down into the dark: each one drops hard with a bob
+                    let st = (bt - SAGE_STARE_T) / SAGE_STEP_SECS;
+                    let step = (st.floor() as usize).min(SAGE_STEPS - 1);
+                    let f = st - step as f32;
+                    let drop = smoothstep01((f - 0.25) / 0.5);
+                    let bob = (f * PI).sin() * 0.10;
+                    let run = (step as f32 + smoothstep01(f / 0.7)) * SAGE_STEP_RUN;
+                    let y = -(step as f32 + drop) * SAGE_STEP_DROP + bob;
+                    let turn = smoothstep01((bt - SAGE_STARE_T) / 0.5);
+                    (SAGE_BEHIND_BAR + Vec3::new(-run, y, 0.0), blend_yaw(back_yaw, down_yaw, turn))
+                }
+            } else {
+                return None;
+            }
+        }
+        _ => {
+            if raw_beat < SAGE_INTRO_BEAT {
+                // Sitting quietly in the corner before he makes his move
+                (SAGE_SEAT + Vec3::Y * -0.35, yaw_toward(SAGE_SEAT, TABLE_CENTER, false))
+            } else {
+                return None;
+            }
+        }
+    };
+    // Slow, ghostly hover instead of footsteps under the robe (not while seated).
+    let hover = if raw_beat < SAGE_INTRO_BEAT { 0.0 } else { (t * 1.6).sin() * 0.03 };
+    Some((pos + Vec3::Y * hover, yaw, 1.0))
+}
+
+/// Where the ground impact of the thrown bottle lands (a little in front of the sage).
+fn sage_bottle_impact() -> Vec3 {
+    SAGE_STOP + (TABLE_CENTER - SAGE_STOP).normalize_or_zero() * 0.7
+}
+
+/// Miller Lite bottle pose (stage-local position + rotation), or `None` once it has shattered.
+fn miller_lite_pose(raw_beat: u8, bt: f32, sage: Option<(Vec3, f32, f32)>) -> Option<(Vec3, Quat)> {
+    let on_table = (SAGE_NEIGHBOR_TABLE + Vec3::Y * 0.93, Quat::IDENTITY);
+    let in_hand = |s: Option<(Vec3, f32, f32)>| {
+        s.map(|(p, yaw, _)| (p + Quat::from_rotation_y(yaw) * SAGE_HAND, Quat::from_rotation_z(-0.25)))
+    };
+    match raw_beat {
+        b if b < SAGE_INTRO_BEAT => Some(on_table),
+        SAGE_INTRO_BEAT if bt < SAGE_GRAB_T => Some(on_table),
+        SAGE_INTRO_BEAT | SAGE_HEAR_BEAT | SAGE_BEAT => in_hand(sage),
+        SAGE_EXIT_BEAT if bt < SAGE_THROW_T => {
+            let face = yaw_toward(SAGE_STOP, TABLE_CENTER, false);
+            let start = SAGE_STOP + Quat::from_rotation_y(face) * SAGE_HAND;
+            let u = bt / SAGE_THROW_T;
+            let p = start.lerp(sage_bottle_impact() + Vec3::Y * 0.05, u * u);
+            Some((p, Quat::from_rotation_x(u * 9.0)))
+        }
+        _ => None,
     }
 }
 
@@ -1812,6 +2202,120 @@ fn enter_pub_portal_cutscene(
         ));
     }
 
+    // Stranger's corner table and the neighboring table holding the Miller Lite he steals
+    for (pos, top_r) in [(SAGE_CORNER_TABLE, 0.38_f32), (SAGE_NEIGHBOR_TABLE, 0.45)] {
+        commands.spawn((
+            PubPortalCutsceneEntity,
+            Mesh3d(unit_cyl.clone()),
+            MeshMaterial3d(wood_mat.clone()),
+            Transform::from_translation(PORTAL_STAGE + pos + Vec3::Y * 0.86).with_scale(Vec3::new(top_r, 0.06, top_r)),
+        ));
+        commands.spawn((
+            PubPortalCutsceneEntity,
+            Mesh3d(unit_cyl.clone()),
+            MeshMaterial3d(wood_mat.clone()),
+            Transform::from_translation(PORTAL_STAGE + pos + Vec3::Y * 0.43).with_scale(Vec3::new(0.07, 0.86, 0.07)),
+        ));
+    }
+    // Dark stairwell opening behind the bar where the sage takes the steps down
+    let stair_void = materials.add(StandardMaterial {
+        base_color: Color::BLACK,
+        unlit: true,
+        ..default()
+    });
+    commands.spawn((
+        PubPortalCutsceneEntity,
+        Mesh3d(unit_box.clone()),
+        MeshMaterial3d(stair_void),
+        Transform::from_translation(PORTAL_STAGE + Vec3::new(-7.5, 0.006, -0.45)).with_scale(Vec3::new(1.4, 0.01, 0.9)),
+    ));
+    // Worn stair edges fading into the dark, one per step down
+    for i in 0..SAGE_STEPS {
+        let shade = 0.30 - i as f32 * 0.055;
+        let edge = materials.add(StandardMaterial {
+            base_color: Color::srgb(shade, shade * 0.75, shade * 0.5),
+            unlit: true,
+            ..default()
+        });
+        commands.spawn((
+            PubPortalCutsceneEntity,
+            Mesh3d(unit_box.clone()),
+            MeshMaterial3d(edge),
+            Transform::from_translation(PORTAL_STAGE + Vec3::new(SAGE_BEHIND_BAR.x - 0.12 - i as f32 * SAGE_STEP_RUN, 0.012, -0.45))
+                .with_scale(Vec3::new(0.05, 0.01, 0.86)),
+        ));
+    }
+    // Miller Lite bottle: clear glass body, long neck, blue label band and cap
+    let lite_glass = materials.add(StandardMaterial {
+        base_color: Color::srgba(0.86, 0.90, 0.88, 0.75),
+        alpha_mode: AlphaMode::Blend,
+        perceptual_roughness: 0.08,
+        reflectance: 0.6,
+        ..default()
+    });
+    let lite_blue = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.08, 0.22, 0.62),
+        perceptual_roughness: 0.4,
+        ..default()
+    });
+    commands
+        .spawn((
+            PubPortalCutsceneEntity,
+            PubPortalAnim::MillerLite,
+            Transform::from_translation(PORTAL_STAGE + SAGE_NEIGHBOR_TABLE + Vec3::Y * 0.93),
+            Visibility::default(),
+        ))
+        .with_children(|b| {
+            b.spawn((
+                Mesh3d(unit_cyl.clone()),
+                MeshMaterial3d(lite_glass.clone()),
+                Transform::from_xyz(0.0, 0.09, 0.0).with_scale(Vec3::new(0.038, 0.18, 0.038)),
+            ));
+            b.spawn((
+                Mesh3d(unit_cyl.clone()),
+                MeshMaterial3d(lite_glass),
+                Transform::from_xyz(0.0, 0.23, 0.0).with_scale(Vec3::new(0.016, 0.10, 0.016)),
+            ));
+            b.spawn((
+                Mesh3d(unit_cyl.clone()),
+                MeshMaterial3d(lite_blue.clone()),
+                Transform::from_xyz(0.0, 0.10, 0.0).with_scale(Vec3::new(0.040, 0.07, 0.040)),
+            ));
+            b.spawn((
+                Mesh3d(unit_cyl.clone()),
+                MeshMaterial3d(lite_blue),
+                Transform::from_xyz(0.0, 0.285, 0.0).with_scale(Vec3::new(0.018, 0.02, 0.018)),
+            ));
+        });
+    // Dust cloud puffs (hidden until the bottle smashes)
+    let dust_mat = materials.add(StandardMaterial {
+        base_color: Color::srgba(0.72, 0.68, 0.60, 0.55),
+        alpha_mode: AlphaMode::Blend,
+        perceptual_roughness: 1.0,
+        ..default()
+    });
+    for i in 0..DUST_PUFFS {
+        commands.spawn((
+            PubPortalCutsceneEntity,
+            PubPortalAnim::Dust(i),
+            Mesh3d(unit_sphere.clone()),
+            MeshMaterial3d(dust_mat.clone()),
+            Transform::from_translation(PORTAL_STAGE + sage_bottle_impact()).with_scale(Vec3::splat(0.001)),
+            Visibility::Hidden,
+        ));
+    }
+
+    // Mysterious cloaked sage (hidden until `SAGE_INTRO_BEAT`): floor-length robe, deep hood, a dark
+    // void for a face with two glowing green eyes, a gnarled staff and a faint green glow.
+    commands
+        .spawn((
+            PubPortalCutsceneEntity,
+            PubPortalAnim::Sage,
+            Transform::from_translation(PORTAL_STAGE + SAGE_SEAT),
+            Visibility::Hidden,
+        ))
+        .with_children(|s| spawn_sage_rig(s, &mut meshes, &mut materials));
+
     // Initial Beat 0 camera establishing shot
     if let Ok((mut c_tf, mut proj)) = cam_q.get_single_mut() {
         c_tf.translation = PORTAL_STAGE + Vec3::new(0.0, 3.0, 6.2);
@@ -1891,8 +2395,13 @@ fn enter_pub_portal_cutscene(
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity, clippy::too_many_lines)]
+#[allow(clippy::too_many_arguments)]
 fn update_pub_portal_cutscene(
+    mut commands: Commands,
     time: Res<Time>,
+    mut stats: ResMut<PlayerStats>,
+    mut window_q: Query<&mut Window, With<PrimaryWindow>>,
+    mut spiral: ResMut<crate::spiral_intro::SpiralIntroState>,
     mut p_state: ResMut<PubPortalCutsceneState>,
     mut next_state: SceneTransition,
     mut anim_q: Query<(&mut Transform, &mut Visibility, &PubPortalAnim), (Without<Camera3d>, Without<PatronLeg>)>,
@@ -1902,6 +2411,10 @@ fn update_pub_portal_cutscene(
     mut spk_q: Query<&mut Text, (With<PubPortalSpeakerText>, Without<PubPortalSubText>)>,
     mut sub_q: Query<&mut Text, (With<PubPortalSubText>, Without<PubPortalSpeakerText>)>,
 ) {
+    // The 8-bit spiral stairwell (B route) takes over once the crew is down the bar steps.
+    if spiral.requested || spiral.active {
+        return;
+    }
     let dt = time.delta_secs().min(0.05);
     p_state.beat_t += dt;
     p_state.total_t += dt;
@@ -1912,20 +2425,56 @@ fn update_pub_portal_cutscene(
         speak_voice(line, voice);
     }
 
+    // Hold-to-skip jumps to the A/B choice (never past it), or to the end of the chosen outcome.
     let skipping = crate::skip::skipping();
     if skipping {
-        p_state.beat = (PUB_PORTAL_BEATS.len() as u8).saturating_sub(1);
-        p_state.beat_t = p_state.beat_t.max(5.5);
+        let target = match p_state.choice {
+            None => RATTLE_BEAT,
+            Some(PubPortalChoice::EnterPortal) => PORTAL_BEAT,
+            Some(PubPortalChoice::FollowSage) => STEPS_BEAT,
+        };
+        if p_state.beat != target {
+            p_state.beat = target;
+            p_state.beat_t = 0.0;
+            let (spk, line, _, _) = PUB_PORTAL_BEATS[target as usize];
+            if let Ok(mut s) = spk_q.get_single_mut() {
+                s.0 = spk.to_string();
+            }
+            if let Ok(mut sub) = sub_q.get_single_mut() {
+                sub.0 = format!("\"{}\"", line);
+            }
+        }
+        p_state.beat_t = p_state.beat_t.max(PUB_PORTAL_BEATS[target as usize].3);
     }
 
     let idx = (p_state.beat as usize).min(PUB_PORTAL_BEATS.len() - 1);
     let min_t = PUB_PORTAL_BEATS[idx].3;
     if p_state.beat_t >= min_t && (skipping || !is_voice_speaking() || p_state.beat_t >= 14.0) {
-        if p_state.beat + 1 >= PUB_PORTAL_BEATS.len() as u8 {
-            next_state.set(GameState::CasinoPlay);
-            return;
-        }
-        p_state.beat += 1;
+        match p_state.beat {
+            RATTLE_BEAT => {
+                if !p_state.menu_open && p_state.choice.is_none() {
+                    p_state.menu_open = true;
+                    if let Ok(mut win) = window_q.get_single_mut() {
+                        win.cursor_options.grab_mode = CursorGrabMode::None;
+                        win.cursor_options.visible = true;
+                    }
+                    play_sfx("they_live_glitch");
+                    spawn_portal_choice_menu(&mut commands);
+                }
+            }
+            PORTAL_BEAT => {
+                // A) The portal leads to Level 5, the Craft world
+                stats.craft_world_unlocked = true;
+                next_state.set(GameState::CraftPlay);
+                return;
+            }
+            STEPS_BEAT => {
+                // B) The steps under the bar lead down the 8-bit spiral stairwell to the Casino
+                spiral.requested = true;
+                return;
+            }
+            _ => {
+                p_state.beat += 1;
         p_state.beat_t = 0.0;
 
         let (spk, line, voice, _) = PUB_PORTAL_BEATS[p_state.beat as usize];
@@ -1936,11 +2485,43 @@ fn update_pub_portal_cutscene(
         if let Ok(mut sub) = sub_q.get_single_mut() {
             sub.0 = format!("\"{}\"", line);
         }
+            }
+        }
     }
 
-    let beat = p_state.beat;
+    let raw_beat = p_state.beat;
+    let sage_beat = (SAGE_INTRO_BEAT..=SAGE_EXIT_BEAT).contains(&raw_beat);
+    // Beats after the sage keep their original animation cues (stand up, portal) by shifting back
+    // past the sage sequence; during the sage's beats the table holds its Beat 3 state.
+    // Original cues: 3 = table turned toward the door, 4 = standing & door rattling, 5 = portal.
+    let beat = match raw_beat {
+        b if b < SAGE_INTRO_BEAT => b,
+        _ if sage_beat => 3,
+        WTF_BEAT | RATTLE_BEAT | STEPS_BEAT => 4,
+        _ => 5,
+    };
+    let _ = SAGE_BEAT_COUNT;
+    // Guys stay on their feet (no re-stand) through the rattle and while following the sage.
+    let hold_standing = raw_beat == RATTLE_BEAT || raw_beat == STEPS_BEAT;
     let bt = p_state.beat_t;
     let t = p_state.total_t;
+    let sage = sage_pose(raw_beat, bt, t);
+    // Door glow & rattle build-up during the rattle beat (stays maxed while the menu is open)
+    let rattle_k = if raw_beat == RATTLE_BEAT { (bt / RATTLE_BUILD_SECS).clamp(0.0, 1.0) } else { 0.0 };
+    if raw_beat == RATTLE_BEAT && t >= p_state.next_rattle_t {
+        play_sfx(if rattle_k > 0.55 { "door_rattle_hard" } else { "door_rattle" });
+        p_state.next_rattle_t = t + 0.55 - 0.42 * rattle_k;
+    }
+    // Sage exit sounds: bottle smash + dust, then a warp when he reappears behind the bar
+    if raw_beat == SAGE_EXIT_BEAT && bt >= SAGE_THROW_T && !p_state.sage_smash_played {
+        p_state.sage_smash_played = true;
+        play_sfx("glass_shatter");
+        play_sfx("smoke_puff");
+    }
+    if raw_beat == SAGE_EXIT_BEAT && bt >= SAGE_REAPPEAR_T && !p_state.sage_reappear_played {
+        p_state.sage_reappear_played = true;
+        play_sfx("portal_warp");
+    }
 
     if beat == 5 && !p_state.slam_played {
         p_state.slam_played = true;
@@ -1951,7 +2532,7 @@ fn update_pub_portal_cutscene(
     // Stand-up factor during Beat 4 (0 -> 1 over first 1.2s), full stand in Beat 5 before suction
     let stand_u = if beat < 4 {
         0.0
-    } else if beat == 4 {
+    } else if beat == 4 && !hold_standing {
         (bt / 1.2).clamp(0.0, 1.0)
     } else {
         1.0
@@ -1978,6 +2559,9 @@ fn update_pub_portal_cutscene(
     let door_slam = if beat == 5 {
         let k = (bt / 0.28).clamp(0.0, 1.0);
         2.15 * (1.0 - (1.0 - k).powi(3)) + ((t * 28.0).sin() * 0.06 * (1.0 - k))
+    } else if raw_beat == RATTLE_BEAT {
+        // Violent, accelerating rattle as the portal pulls at them
+        (t * (42.0 + 40.0 * rattle_k)).sin() * (0.05 + 0.22 * rattle_k)
     } else if beat == 4 {
         (t * 42.0).sin() * 0.05
     } else {
@@ -1997,7 +2581,7 @@ fn update_pub_portal_cutscene(
                 pl.intensity = match beat {
                     0..=2 => 4_000.0,
                     3 => 35_000.0 + (t * 8.0).sin() * 12_000.0,
-                    4 => 110_000.0 + (t * 14.0).sin() * 35_000.0,
+                    4 => (110_000.0 + (t * (14.0 + 16.0 * rattle_k)).sin() * 35_000.0) * (1.0 + 3.5 * rattle_k),
                     _ => 650_000.0 + (t * 20.0).sin() * 140_000.0,
                 };
             }
@@ -2084,6 +2668,38 @@ fn update_pub_portal_cutscene(
                     *vis = Visibility::Hidden;
                 }
             }
+            PubPortalAnim::Sage => {
+                if let Some((pos, yaw, scale)) = sage {
+                    *vis = Visibility::Inherited;
+                    tf.translation = PORTAL_STAGE + pos;
+                    tf.rotation = Quat::from_rotation_y(yaw);
+                    tf.scale = Vec3::splat(scale);
+                } else {
+                    *vis = Visibility::Hidden;
+                }
+            }
+            PubPortalAnim::MillerLite => {
+                if let Some((pos, rot)) = miller_lite_pose(raw_beat, bt, sage) {
+                    *vis = Visibility::Inherited;
+                    tf.translation = PORTAL_STAGE + pos;
+                    tf.rotation = rot;
+                } else {
+                    *vis = Visibility::Hidden;
+                }
+            }
+            PubPortalAnim::Dust(i) => {
+                let k = (bt - SAGE_THROW_T) / DUST_SECS;
+                if raw_beat == SAGE_EXIT_BEAT && (0.0..1.0).contains(&k) {
+                    *vis = Visibility::Inherited;
+                    let ang = i as f32 / DUST_PUFFS as f32 * TAU;
+                    let spread = 1.0 - (1.0 - k).powi(3);
+                    let off = Vec3::new(ang.cos() * 0.75 * spread, 0.15 + spread * (0.5 + (i % 3) as f32 * 0.25), ang.sin() * 0.75 * spread);
+                    tf.translation = PORTAL_STAGE + sage_bottle_impact() + off;
+                    tf.scale = Vec3::splat((0.18 + spread * 0.42) * (1.0 - k * k));
+                } else {
+                    *vis = Visibility::Hidden;
+                }
+            }
             PubPortalAnim::Patron(pi) => {
                 if beat < 4 {
                     if let Some((pos, yaw, u)) = patron_walk_pose(pi, t) {
@@ -2105,7 +2721,17 @@ fn update_pub_portal_cutscene(
                     1 | 2 => 0.95,
                     _ => 0.90,
                 };
-                if beat == 5 && suck_u > 0.0 {
+                if raw_beat == STEPS_BEAT {
+                    // B) Following the sage behind the bar and down the steps
+                    if let Some((pos, yaw)) = guy_follow_pose(gi, bt, model_neg_z) {
+                        *vis = Visibility::Inherited;
+                        tf.translation = PORTAL_STAGE + pos + Vec3::Y * ((bt * 9.0 + gi as f32).sin().abs() * 0.04);
+                        tf.rotation = Quat::from_rotation_y(yaw);
+                        tf.scale = Vec3::splat(base_scale);
+                    } else {
+                        *vis = Visibility::Hidden;
+                    }
+                } else if beat == 5 && suck_u > 0.0 {
                     // Violent portal suction: spin and spiral straight into the neon vortex!
                     let delay = (gi as f32) * 0.06;
                     let p = ((suck_u - delay) / (1.0 - delay)).clamp(0.0, 1.0);
@@ -2136,7 +2762,11 @@ fn update_pub_portal_cutscene(
                     let bob = (t * 2.4 + gi as f32 * 1.3).sin() * 0.025;
                     let seat_p = SEATED_SPOTS[gi] + Vec3::new(0.0, -0.28 + bob, 0.0);
                     let y_table = yaw_toward(SEATED_SPOTS[gi], TABLE_CENTER, model_neg_z);
-                    let turn = if beat == 2 && gi == 2 {
+                    let turn = if let (true, Some((sage_pos, _, _))) = (sage_beat, sage) {
+                        // Turn in their chairs to follow the sage as he passes
+                        let y_sage = yaw_toward(SEATED_SPOTS[gi], sage_pos, model_neg_z);
+                        ((y_sage - y_table + PI).rem_euclid(TAU) - PI) * 0.8
+                    } else if beat == 2 && gi == 2 {
                         -0.65
                     } else if beat == 3 {
                         let peer_dir = if gi < 2 { -0.55 } else { 0.55 };
@@ -2156,6 +2786,60 @@ fn update_pub_portal_cutscene(
     // passing in the background, then frames all 4 peering around the beer tower toward the door.
     if let Ok((mut c_tf, mut proj)) = cam_q.get_single_mut() {
         match beat {
+            _ if raw_beat == STEPS_BEAT => {
+                // Wide shot of the crew filing behind the bar, then pushing in on the stairwell
+                let k = (bt / 9.0).clamp(0.0, 1.0);
+                c_tf.translation = PORTAL_STAGE + Vec3::new(-1.6 - k * 2.6, 2.5 - k * 0.5, 4.2 - k * 1.8);
+                c_tf.look_at(PORTAL_STAGE + Vec3::new(-5.6 - k * 1.6, 0.9 - k * 0.5, 0.3 - k * 0.6), Vec3::Y);
+                if let Projection::Perspective(ref mut p) = *proj {
+                    p.fov = 0.74 - k * 0.12;
+                }
+            }
+            _ if sage_beat => {
+                let focus = PORTAL_STAGE + sage.map_or(SAGE_STOP, |(p, _, _)| p) + Vec3::new(0.0, 1.55, 0.0);
+                let (pos, look, fov) = match raw_beat {
+                    SAGE_INTRO_BEAT => {
+                        // Wide shot tracking the stranger from his corner seat to the crew's table
+                        let k = (bt / SAGE_ARRIVE_T).clamp(0.0, 1.0);
+                        (Vec3::new(1.6 + k * 0.6, 2.05, 3.6 - k * 0.5), focus, 0.66 - k * 0.10)
+                    }
+                    SAGE_HEAR_BEAT => {
+                        // Medium shot: hooded figure looming beside the table, bottle in hand
+                        let k = (bt / 4.0).clamp(0.0, 1.0);
+                        (Vec3::new(2.9 - k * 0.3, 1.75, 1.9 - k * 0.2), focus, 0.50)
+                    }
+                    SAGE_BEAT => {
+                        // Slow push-in on the hooded face and glowing eyes while he speaks
+                        let k = (bt / 5.2).clamp(0.0, 1.0);
+                        (Vec3::new(2.5 - k * 0.5, 1.70, 2.0 - k * 0.5), focus + Vec3::new(0.0, 0.18, 0.0), 0.40 - k * 0.08)
+                    }
+                    _ if bt >= SAGE_REAPPEAR_T => {
+                        // Cut behind the bar: low angle on the stairwell as he stares back, then
+                        // a slow drift down with him as he sinks step by step into the dark
+                        let k = ((bt - SAGE_REAPPEAR_T) / (SAGE_DOWN_T - SAGE_REAPPEAR_T)).clamp(0.0, 1.0);
+                        let look = PORTAL_STAGE + SAGE_BEHIND_BAR + Vec3::new(-0.5, 1.35 - k * 1.1, 0.0);
+                        (Vec3::new(-5.0 - k * 0.6, 1.9 - k * 0.6, 1.9 - k * 0.5), look, 0.58 - k * 0.10)
+                    }
+                    _ => {
+                        // Wide shot over the table: bottle smash, dust cloud, and the bar he vanishes behind
+                        let shake = if (SAGE_THROW_T..SAGE_THROW_T + 0.4).contains(&bt) {
+                            Vec3::new((t * 61.0).sin() * 0.05, (t * 73.0).cos() * 0.05, 0.0)
+                        } else {
+                            Vec3::ZERO
+                        };
+                        (
+                            Vec3::new(2.4, 2.6, 3.9) + shake,
+                            PORTAL_STAGE + Vec3::new(-3.0, 0.9, -1.0),
+                            0.78,
+                        )
+                    }
+                };
+                c_tf.translation = PORTAL_STAGE + pos;
+                c_tf.look_at(look, Vec3::Y);
+                if let Projection::Perspective(ref mut p) = *proj {
+                    p.fov = fov;
+                }
+            }
             0 => {
                 // Close warm orbit around the 4 guys sitting at the 10-beer table + tower
                 let a = bt * 0.18 - 0.30;
@@ -2238,4 +2922,111 @@ fn exit_pub_portal_cutscene(
     }
     // Keeps soundscape snappy if returning cleanly after skip or jump.
     let _ = play_viking_chant_music;
+}
+
+/// Builds the cloaked sage (robe, hood, shadowed face with glowing green eyes, goatee, staff and
+/// a faint green glow) as children of `s`, +Z forward. Shared by the portal cutscene and the
+/// 8-bit spiral stairwell intro (`crate::spiral_intro`).
+pub(crate) fn spawn_sage_rig(s: &mut ChildBuilder, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>) {
+    let sage_cloak = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.07, 0.06, 0.09),
+        perceptual_roughness: 0.95,
+        ..default()
+    });
+    let sage_void = materials.add(StandardMaterial {
+        base_color: Color::BLACK,
+        unlit: true,
+        ..default()
+    });
+    let sage_eye = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.35, 1.0, 0.35),
+        emissive: LinearRgba::rgb(2.0, 14.0, 2.5),
+        unlit: true,
+        ..default()
+    });
+    let sage_staff = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.22, 0.15, 0.09),
+        perceptual_roughness: 0.9,
+        ..default()
+    });
+        // Robe, shoulders and hood
+        s.spawn((
+            Mesh3d(meshes.add(Cone { radius: 0.48, height: 1.55 })),
+            MeshMaterial3d(sage_cloak.clone()),
+            Transform::from_xyz(0.0, 0.775, 0.0),
+        ));
+        s.spawn((
+            Mesh3d(meshes.add(Sphere::new(0.27))),
+            MeshMaterial3d(sage_cloak.clone()),
+            Transform::from_xyz(0.0, 1.50, 0.0).with_scale(Vec3::new(1.25, 0.8, 1.0)),
+        ));
+        // Hood pulled up over the head: fabric draping from the shoulders up into a deep
+        // hood shell, a thick rim framing the face opening, and a point falling down the back.
+        s.spawn((
+            Mesh3d(meshes.add(ConicalFrustum { radius_top: 0.24, radius_bottom: 0.34, height: 0.36 })),
+            MeshMaterial3d(sage_cloak.clone()),
+            Transform::from_xyz(0.0, 1.62, -0.05),
+        ));
+        s.spawn((
+            Mesh3d(meshes.add(Sphere::new(0.29))),
+            MeshMaterial3d(sage_cloak.clone()),
+            Transform::from_xyz(0.0, 1.82, -0.07).with_scale(Vec3::new(1.0, 1.12, 1.08)),
+        ));
+        s.spawn((
+            Mesh3d(meshes.add(Torus { minor_radius: 0.05, major_radius: 0.17 })),
+            MeshMaterial3d(sage_cloak.clone()),
+            Transform::from_xyz(0.0, 1.78, 0.22)
+                .with_rotation(Quat::from_rotation_x(FRAC_PI_2))
+                .with_scale(Vec3::new(1.0, 1.0, 1.2)),
+        ));
+        s.spawn((
+            Mesh3d(meshes.add(Cone { radius: 0.12, height: 0.42 })),
+            MeshMaterial3d(sage_cloak.clone()),
+            Transform::from_xyz(0.0, 1.92, -0.32).with_rotation(Quat::from_rotation_x(-2.2)),
+        ));
+        // Shadowed face inside the hood with glowing green eyes
+        s.spawn((
+            Mesh3d(meshes.add(Sphere::new(0.17))),
+            MeshMaterial3d(sage_void),
+            Transform::from_xyz(0.0, 1.77, 0.17).with_scale(Vec3::new(0.95, 1.1, 0.55)),
+        ));
+        for x in [-0.065_f32, 0.065] {
+            s.spawn((
+                Mesh3d(meshes.add(Sphere::new(0.028))),
+                MeshMaterial3d(sage_eye.clone()),
+                Transform::from_xyz(x, 1.80, 0.26).with_scale(Vec3::new(1.3, 0.7, 0.6)),
+            ));
+        }
+        // Long grey goatee hanging from the shadowed chin down over the robe
+        let beard = materials.add(StandardMaterial {
+            base_color: Color::srgb(0.74, 0.73, 0.70),
+            perceptual_roughness: 0.95,
+            ..default()
+        });
+        s.spawn((
+            Mesh3d(meshes.add(Cone { radius: 0.075, height: 0.62 })),
+            MeshMaterial3d(beard.clone()),
+            Transform::from_xyz(0.0, 1.32, 0.30).with_rotation(Quat::from_rotation_x(PI - 0.12)),
+        ));
+        s.spawn((
+            Mesh3d(meshes.add(Sphere::new(0.07))),
+            MeshMaterial3d(beard),
+            Transform::from_xyz(0.0, 1.61, 0.27).with_scale(Vec3::new(1.2, 0.7, 0.8)),
+        ));
+        s.spawn((
+            PointLight {
+                color: Color::srgb(0.3, 1.0, 0.35),
+                intensity: 20_000.0,
+                range: 2.5,
+                shadows_enabled: false,
+                ..default()
+            },
+            Transform::from_xyz(0.0, 1.8, 0.45),
+        ));
+        // Staff
+        s.spawn((
+            Mesh3d(meshes.add(Cylinder::new(0.03, 2.1))),
+            MeshMaterial3d(sage_staff),
+            Transform::from_xyz(0.44, 1.05, 0.12),
+        ));
 }

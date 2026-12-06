@@ -20,6 +20,9 @@ mod imp {
         #[wasm_bindgen(js_namespace = ["window", "tendyAudio"], js_name = playCutsceneMusic)]
         fn js_play_cutscene_music();
 
+        #[wasm_bindgen(js_namespace = ["window", "tendyAudio"], js_name = playChiptuneMusic)]
+        fn js_play_chiptune_music();
+
         #[wasm_bindgen(js_namespace = ["window", "tendyAudio"], js_name = playHeadphoneMusic)]
         fn js_play_headphone_music(level: u8);
 
@@ -328,6 +331,11 @@ mod imp {
 
     pub fn play_cutscene_music() {
         js_play_cutscene_music();
+    }
+
+    /// 8-bit dungeon chiptune for the spiral stairwell intro.
+    pub fn play_chiptune_music() {
+        js_play_chiptune_music();
     }
 
     pub fn play_headphone_music(level: u8) {
@@ -879,6 +887,8 @@ mod imp {
 
     pub fn play_cutscene_music() {}
 
+    pub fn play_chiptune_music() {}
+
     pub fn play_headphone_music(_level: u8) {}
 
     pub fn play_boss_music() {}
@@ -1232,7 +1242,7 @@ mod imp {
 
 pub use imp::{
     debug_autoskip_enabled, debug_city_start, debug_combat_demo, debug_keys_enabled, init_test_mode, is_muted, is_voice_speaking, load_checkpoint,
-    mark_mom_defeated, notify_boot_ready, play_bgm, play_boss_music, play_casino_jazz_music, play_club_disco_music, play_cutscene_music, play_hacking_music,
+    mark_mom_defeated, notify_boot_ready, play_bgm, play_boss_music, play_casino_jazz_music, play_chiptune_music, play_club_disco_music, play_cutscene_music, play_hacking_music,
     play_headphone_music, play_lexie_rpg_music, play_scooter_music, play_sfx, play_start_menu_music,
     play_viking_chant_music, play_wonka_trip_music, save_checkpoint,
     set_cutscene_skip, set_touch_boss_mode, set_touch_playing, set_tutorial_visible, skip_input_held,
