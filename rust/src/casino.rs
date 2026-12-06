@@ -1150,6 +1150,21 @@ fn paint_bartender_portrait() -> Image {
     c.into_image()
 }
 
+/// Unit cube whose front (+Z) face shows a texture right side up (Bevy's `Cuboid` maps it with
+/// v = 0 at the bottom, flipping pictures). Used for casino signs and slot toppers.
+fn upright_front_box() -> Mesh {
+    let mut mesh = Mesh::from(Cuboid::from_size(Vec3::ONE));
+    if let Some(bevy::render::mesh::VertexAttributeValues::Float32x2(uvs)) =
+        mesh.attribute_mut(Mesh::ATTRIBUTE_UV_0)
+    {
+        // Vertices 0..4 are the front face (see bevy_mesh primitives/dim3/cuboid.rs)
+        for uv in uvs.iter_mut().take(4) {
+            uv[1] = 1.0 - uv[1];
+        }
+    }
+    mesh
+}
+
 fn paint_womens_sign() -> Image {
     let mut c = PxCanvas::new(128, 64);
     c.fill_grad([48, 10, 46], [92, 16, 74]);
@@ -1540,6 +1555,9 @@ fn enter_casino_play(
 
     let orig = CASINO_LEVEL_ORIGIN;
     let unit_box = meshes.add(Cuboid::from_size(Vec3::ONE));
+    // Bevy's Cuboid maps its front (+Z) face with the texture's top row at the bottom, so
+    // pictures on a plain box show upside down. Signs & toppers use this box, front face flipped.
+    let sign_box = meshes.add(upright_front_box());
     let unit_cyl = meshes.add(Cylinder::new(1.0, 1.0));
     let unit_sphere = meshes.add(Sphere::new(1.0));
     let ring_mesh = meshes.add(Torus::new(1.16, 1.35));
@@ -2165,7 +2183,7 @@ fn enter_casino_play(
     commands.spawn((
         LevelEntity,
         CasinoLevelEntity,
-        Mesh3d(unit_box.clone()),
+        Mesh3d(sign_box.clone()),
         MeshMaterial3d(marquee_mat),
         Transform::from_translation(orig + Vec3::new(0.0, 9.2, -21.82))
             .with_scale(Vec3::new(8.8, 3.3, 0.08)),
@@ -2508,7 +2526,7 @@ fn enter_casino_play(
                     Transform::from_xyz(0.0, 1.55, 0.0).with_scale(Vec3::new(1.75, 3.1, 1.35)),
                 ));
                 c.spawn((
-                    Mesh3d(unit_box.clone()),
+                    Mesh3d(sign_box.clone()),
                     MeshMaterial3d(topper_mat),
                     Transform::from_xyz(0.0, 2.55, 0.69).with_scale(Vec3::new(
                         if buffalo { 1.48 } else { 1.24 },
@@ -2710,7 +2728,7 @@ fn enter_casino_play(
     commands.spawn((
         LevelEntity,
         CasinoLevelEntity,
-        Mesh3d(unit_box.clone()),
+        Mesh3d(sign_box.clone()),
         MeshMaterial3d(buffalo_screen_mat),
         Transform::from_translation(orig + Vec3::new(0.0, 3.8, -21.85))
             .with_scale(Vec3::new(4.2, 2.5, 0.08)),
@@ -2780,7 +2798,7 @@ fn enter_casino_play(
     commands.spawn((
         LevelEntity,
         CasinoLevelEntity,
-        Mesh3d(unit_box),
+        Mesh3d(sign_box.clone()),
         MeshMaterial3d(portal_sign_mat),
         Transform::from_translation(orig + Vec3::new(0.0, 6.2, 20.54))
             .with_rotation(Quat::from_rotation_y(PI))
