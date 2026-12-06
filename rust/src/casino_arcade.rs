@@ -1775,6 +1775,14 @@ fn update_arcade_proximity(
         }
         return;
     };
+    // While the trumpet solo plays, keep the tip prompt off screen so it doesn't cover the
+    // "JAZZ SOLO!" hint (it sits just above the prompt); it returns when the solo ends.
+    if kind == ArcadeKind::JazzBand && arcade.jazz_solo_timer > 0.0 {
+        for e in &prompt_q {
+            commands.entity(e).despawn_recursive();
+        }
+        return;
+    }
 
     let sq = crate::audio::net_squad_info();
     let in_club_peers = sq[5];
