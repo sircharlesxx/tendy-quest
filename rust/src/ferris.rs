@@ -1721,6 +1721,7 @@ fn ferris_ride_update(
     mut player_q: Query<(&mut Transform, &mut Player, &mut Visibility)>,
     root_q: Query<(), With<WheelRoot>>,
     cam_q: Query<(&Transform, &Projection), (With<Camera3d>, Without<Player>)>,
+    mut discover: EventWriter<crate::inventory::DiscoverItem>,
 ) {
     let dt = time.delta_secs().min(0.05);
     let pressed = std::mem::take(&mut prompt.pressed) && prompt.actionable;
@@ -1926,15 +1927,26 @@ fn ferris_ride_update(
                     stats.add_tendy_wendies(if first_time { 25 } else { 10 });
                     play_sfx("win");
                     play_sfx("powerup");
+                    // Reward items: discovering them auto-equips them into empty Helmet / Cape
+                    // slots (the inventory then announces it); safe to send on repeat rides.
+                    discover.send(crate::inventory::DiscoverItem("viking_pillow_helmet".into()));
+                    discover.send(crate::inventory::DiscoverItem("viking_cape".into()));
                     stats.hint_text = if first_time {
-                        "FULL RIVER STAR RIDE COMPLETE! Unlocked the COOL RIVER STAR PROPELLER HAT! (+25 TW)"
+                        "FULL RIVER STAR RIDE COMPLETE! You found the VIKING PILLOW HELMET and VIKING BLANKET CAPE! (+25 TW)"
                             .to_string()
                     } else {
-                        "FULL RIVER STAR RIDE COMPLETE! Propeller Hat Turbo Sparkle! (+10 TW)".to_string()
+                        "FULL RIVER STAR RIDE COMPLETE! (+10 TW)".to_string()
                     };
-                    speak_voice("Full ride complete! You earned the cool River Star hat!", "narrator");
+                    speak_voice(
+                        if first_time {
+                            "Full ride complete! You found the Viking Pillow Helmet and the Viking Blanket Cape!"
+                        } else {
+                            "Full ride complete!"
+                        },
+                        "narrator",
+                    );
                 } else {
-                    stats.hint_text = "Back on the platform. Ride all the way to win the cool hat!".to_string();
+                    stats.hint_text = "Back on the platform. Ride all the way around for a prize!".to_string();
                     speak_voice("Thanks for riding the River Star!", "narrator");
                 }
                 stats.hint_bump = stats.hint_bump.wrapping_add(1);

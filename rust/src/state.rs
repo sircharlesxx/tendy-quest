@@ -56,6 +56,7 @@ pub struct PlayerStats {
     pub total_tendies: u32,
     pub dash_energy: f32,
     pub speed_boost_timer: f32,
+    /// Ranch Shield worn in the Off Hand (blocks the next hit).
     pub has_ranch_shield: bool,
     pub wave: u32,
     pub audio_muted: bool,
@@ -194,7 +195,8 @@ pub struct PlayerStats {
     /// Lexie has been beaten at least once (persisted as checkpoint field 7, see
     /// `ui::save_game_checkpoint`). Survives restarts so a later save never drops the win.
     pub game_beaten: bool,
-    /// Cool River Star hat unlocked by riding the Ferris wheel for its full duration.
+    /// The full River Star Ferris wheel ride has been completed (first-time reward given). The
+    /// propeller hat it used to unlock is retired; the ride now discovers the Viking Pillow Helmet.
     pub has_ferris_hat: bool,
     /// Active Cedar Rapids combat weapon (`0` = Lightsaber, `1` = Pistol, `2` = Shotgun, `3` = SMG).
     pub equipped_weapon: u8,

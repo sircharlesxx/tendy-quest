@@ -504,19 +504,18 @@ fn handle_weapon_input(
     if stats.equipped_weapon == 0 {
         return;
     }
-    let want_shot = match stats.equipped_weapon {
-        3 => {
-            mouse.pressed(MouseButton::Left)
-                || keys.pressed(KeyCode::KeyJ)
-                || keys.pressed(KeyCode::KeyX)
-                || crate::audio::touch_attack_held()
-        }
-        _ => {
-            mouse.just_pressed(MouseButton::Left)
-                || keys.just_pressed(KeyCode::KeyJ)
-                || keys.just_pressed(KeyCode::KeyX)
-                || crate::audio::take_touch_attack()
-        }
+    // Weapon stats come from assets/data/items.json (`crate::items`).
+    let w = crate::items::weapon(stats.equipped_weapon);
+    let want_shot = if w.automatic {
+        mouse.pressed(MouseButton::Left)
+            || keys.pressed(KeyCode::KeyJ)
+            || keys.pressed(KeyCode::KeyX)
+            || crate::audio::touch_attack_held()
+    } else {
+        mouse.just_pressed(MouseButton::Left)
+            || keys.just_pressed(KeyCode::KeyJ)
+            || keys.just_pressed(KeyCode::KeyX)
+            || crate::audio::take_touch_attack()
     };
     if !want_shot || cd.fire_cd > 0.0 {
         return;
@@ -533,63 +532,32 @@ fn handle_weapon_input(
         ..default()
     });
 
-    match stats.equipped_weapon {
-        1 => {
-            // 9mm Pistol
-            cd.fire_cd = 0.24;
-            play_sfx("gunshot");
-            stats.shake_request = stats.shake_request.max(0.08);
-            spawn_bullet(
-                &mut commands,
-                &tracer_mesh,
-                &tracer_mat,
-                muzzle,
-                cam_fwd * 92.0,
-                20.0,
-                13.5,
-                6.5,
-            );
-        }
-        2 => {
-            // Tendy Shotgun (6-pellet cone blast)
-            cd.fire_cd = 0.72;
-            play_sfx("shotgun");
-            stats.shake_request = stats.shake_request.max(0.24);
-            let offsets = [-0.09_f32, -0.054, -0.018, 0.018, 0.054, 0.09];
-            for (k, &ox) in offsets.iter().enumerate() {
-                let oy = ((k as f32 * 2.1).sin()) * 0.035;
-                let dir = (cam_fwd + cam_right * ox + Vec3::Y * oy).normalize_or(cam_fwd);
-                spawn_bullet(
-                    &mut commands,
-                    &tracer_mesh,
-                    &tracer_mat,
-                    muzzle,
-                    dir * 78.0,
-                    11.0,
-                    18.5,
-                    13.0,
-                );
-            }
-        }
-        _ => {
-            // Rapid SMG
-            cd.fire_cd = 0.095;
-            play_sfx("smg_shot");
-            stats.shake_request = stats.shake_request.max(0.05);
-            let t = time.elapsed_secs();
-            let jitter = cam_right * ((t * 47.0).sin() * 0.028) + Vec3::Y * ((t * 61.0).cos() * 0.02);
-            let dir = (cam_fwd + jitter).normalize_or(cam_fwd);
-            spawn_bullet(
-                &mut commands,
-                &tracer_mesh,
-                &tracer_mat,
-                muzzle,
-                dir * 96.0,
-                11.5,
-                9.5,
-                4.0,
-            );
-        }
+    cd.fire_cd = w.fire_interval;
+    play_sfx(&w.sound);
+    stats.shake_request = stats.shake_request.max(w.shake);
+    let t = time.elapsed_secs();
+    let jitter = cam_right * ((t * 47.0).sin() * w.aim_jitter[0]) + Vec3::Y * ((t * 61.0).cos() * w.aim_jitter[1]);
+    let pellets = w.pellets.max(1);
+    for k in 0..pellets {
+        // Pellets fan evenly across [-spread, +spread] with a little vertical scatter
+        let (ox, oy) = if pellets > 1 {
+            let u = k as f32 / (pellets - 1) as f32;
+            (-w.pellet_spread + 2.0 * w.pellet_spread * u, (k as f32 * 2.1).sin() * w.pellet_vertical_jitter)
+        } else {
+            (0.0, 0.0)
+        };
+        let dir = (cam_fwd + jitter + cam_right * ox + Vec3::Y * oy).normalize_or(cam_fwd);
+        spawn_bullet(
+            &mut commands,
+            &tracer_mesh,
+            &tracer_mat,
+            muzzle,
+            dir * w.projectile_speed,
+            w.projectile_life,
+            w.damage,
+            w.impulse,
+            w.car_knock,
+        );
     }
 }
 
@@ -600,6 +568,7 @@ fn spawn_bullet(
     mat: &Handle<StandardMaterial>,
     origin: Vec3,
     vel: Vec3,
+    life: f32,
     damage: f32,
     impulse: f32,
     car_knock: f32,
@@ -610,7 +579,7 @@ fn spawn_bullet(
         WeaponEntity,
         BulletProjectile {
             vel,
-            life: 1.35,
+            life,
             damage,
             impulse,
             car_knock,
@@ -1202,10 +1171,11 @@ fn update_bullets(
             }
             let flat = Vec2::new(p.x - l_tf.translation.x, p.z - l_tf.translation.z).length();
             if flat < 4.2 && p.y < 18.0 {
+                let combat = crate::items::combat();
                 lexie.hp = if stats.tendies < 50 {
-                    (lexie.hp - b.damage * 0.5).max(75.0)
+                    (lexie.hp - b.damage * combat.bullet_vs_lexie_chip_multiplier).max(combat.lexie_chip_floor_hp)
                 } else {
-                    lexie.hp - b.damage * 1.4
+                    lexie.hp - b.damage * combat.bullet_vs_lexie_full_power_multiplier
                 };
                 stats.boss_hp = lexie.hp.max(0.0);
                 lexie.hit_flash = 0.18;

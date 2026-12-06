@@ -15,6 +15,8 @@ mod fentanyl;
 mod ferris;
 mod gfx;
 mod glenn;
+mod inventory;
+mod items;
 mod level;
 mod lexie_battle;
 mod lexie_victory;
@@ -132,6 +134,7 @@ fn main() {
         // Pub 217 Maria bartender, "ORDER 10 BEERS" prompt & Women's Bathroom Portal cutscene (pub_portal.rs).
         .add_plugins(pub_portal::PubPortalPlugin)
         .add_plugins(spiral_intro::SpiralIntroPlugin)
+        .add_plugins(inventory::InventoryPlugin)
         // Distributed Free Mode P2P multiplayer (WebRTC mesh via public WebTorrent trackers, inert outside Free Mode; see net.rs).
         .add_plugins(net::NetPlugin)
         // Skate park on Greene Square + the lot south of it: pieces, ride physics, grinds (skatepark.rs).

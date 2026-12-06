@@ -1356,8 +1356,12 @@ pub struct HelpPause {
 }
 
 /// Run condition for gameplay-state Update sets: no transition pending and help not open.
-pub fn gameplay_running(fade: Res<crate::transition::SceneFade>, help: Res<HelpPause>) -> bool {
-    !fade.is_pending() && !help.open && !help.resume_grace
+pub fn gameplay_running(
+    fade: Res<crate::transition::SceneFade>,
+    help: Res<HelpPause>,
+    inventory: Res<crate::inventory::InventoryState>,
+) -> bool {
+    !fade.is_pending() && !help.open && !help.resume_grace && !inventory.open
 }
 
 pub fn clear_help_resume_grace(mut help: ResMut<HelpPause>) {
