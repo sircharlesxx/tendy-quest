@@ -627,7 +627,7 @@ pub fn camera_mouse_look(
     if stats.casino_open || stats.arcade_open || stats.bartender_open || stats.char_select_open || stats.club_dance_open || stats.club_cutscene_open {
         return;
     }
-    // Jazz band tip buttons are up: leave the cursor free so they can be clicked.
+    // Jazz band tip menu is up: leave the cursor free so the tips can be clicked.
     if stats.jazz_tip_open {
         return;
     }
@@ -863,6 +863,7 @@ pub fn player_movement(
         || stats.phone_open
         || stats.casino_open
         || stats.arcade_open
+        || stats.jazz_tip_open
         || stats.bartender_open
         || stats.char_select_open
         || stats.club_dance_open
@@ -1638,7 +1639,7 @@ pub fn update_camera(
     mut cam_q: Query<(&mut Transform, &mut Projection), (With<Camera3d>, Without<Player>, Without<PlatformBox>)>,
 ) {
     // When seated at a Tendy Palace Casino game station, casino.rs drives the live 3D station cam.
-    if stats.casino_open || stats.arcade_open || stats.club_dance_open || stats.club_cutscene_open {
+    if stats.casino_open || stats.arcade_open || stats.jazz_tip_open || stats.club_dance_open || stats.club_cutscene_open {
         return;
     }
     // The camera frames the drawn body (smaller than the gameplay scale at human size in the

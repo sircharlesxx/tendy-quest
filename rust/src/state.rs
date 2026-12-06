@@ -126,7 +126,7 @@ pub struct PlayerStats {
     pub tendy_wendies: u32,
     /// True while seated inside a Tendy Palace Casino game table or slot cabinet (`casino.rs`).
     pub casino_open: bool,
-    /// Standing in the casino jazz band circle with the tip buttons up: keeps the cursor free.
+    /// The casino jazz band tip menu is open (game paused, cursor free, no pause menu).
     pub jazz_tip_open: bool,
     /// True while playing one of the 3D physics arcade machines (`casino_arcade.rs`).
     pub arcade_open: bool,
