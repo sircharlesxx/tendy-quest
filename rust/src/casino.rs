@@ -98,6 +98,7 @@ impl Plugin for CasinoPlugin {
                     update_casino_mirror_and_hair.run_if(sim_running),
                     update_casino_coins.run_if(sim_running),
                     update_poker_bet_markers.run_if(sim_running),
+                    update_poker_payout_box,
                     update_casino_station_camera.run_if(sim_running),
                     update_casino_summon_city_squad.run_if(sim_running),
                     refresh_casino_ui,
@@ -1226,6 +1227,66 @@ fn enter_casino_play(
         *vis = Visibility::Inherited;
     }
 
+    // 3 Card Poker Pair Plus pay table: right side under the ONLINE box, only while playing poker
+    commands
+        .spawn((
+            LevelEntity,
+            CasinoLevelEntity,
+            PokerPayoutBox,
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(124.0),
+                right: Val::Px(12.0),
+                width: Val::Px(200.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(3.0),
+                padding: UiRect::axes(Val::Px(9.0), Val::Px(7.0)),
+                border: UiRect::all(Val::Px(1.5)),
+                display: Display::None,
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.16, 0.03, 0.07, 0.86)),
+            BorderColor(Color::srgba(0.98, 0.78, 0.24, 0.85)),
+            BorderRadius::all(Val::Px(10.0)),
+            GlobalZIndex(950),
+        ))
+        .with_children(|b| {
+            b.spawn((
+                Text::new("PAIR PLUS PAYS"),
+                TextFont { font_size: 13.0, ..default() },
+                TextColor(Color::srgb(1.0, 0.84, 0.30)),
+            ));
+            for hand in [
+                PkHand::StraightFlush,
+                PkHand::ThreeOfAKind,
+                PkHand::Straight,
+                PkHand::Flush,
+                PkHand::Pair,
+            ] {
+                b.spawn(Node {
+                    width: Val::Percent(100.0),
+                    flex_direction: FlexDirection::Row,
+                    justify_content: JustifyContent::SpaceBetween,
+                    column_gap: Val::Px(8.0),
+                    ..default()
+                })
+                .with_children(|row| {
+                    row.spawn((
+                        PokerPayRow(hand),
+                        Text::new(hand.name()),
+                        TextFont { font_size: 12.0, ..default() },
+                        TextColor(Color::WHITE),
+                    ));
+                    row.spawn((
+                        PokerPayRow(hand),
+                        Text::new(format!("{}:1", hand.pair_plus_odds())),
+                        TextFont { font_size: 12.0, ..default() },
+                        TextColor(Color::WHITE),
+                    ));
+                });
+            }
+        });
+
     // Persistent top-right "Teleport Remaining City Players Here [T]" control in CasinoPlay
     commands
         .spawn((
@@ -2104,7 +2165,7 @@ fn enter_casino_play(
                 if is_poker {
                     for (spot, pos) in POKER_SPOTS.iter().enumerate() {
                         t.spawn((
-                            PokerBetMarker { spot },
+                            PokerBetMarker { spot, chips: false },
                             Transform::from_xyz(pos.x, 1.352, pos.y),
                             Visibility::Hidden,
                         ))
@@ -2114,6 +2175,13 @@ fn enter_casino_play(
                                 MeshMaterial3d(spot_glow_mat.clone()),
                                 Transform::from_scale(Vec3::new(1.0, 0.4, 1.0)),
                             ));
+                        });
+                        t.spawn((
+                            PokerBetMarker { spot, chips: true },
+                            Transform::from_xyz(pos.x, 1.352, pos.y),
+                            Visibility::Hidden,
+                        ))
+                        .with_children(|m| {
                             for k in 0..3 {
                                 m.spawn((
                                     Mesh3d(chip_mesh.clone()),
@@ -3679,6 +3747,8 @@ fn settle_poker_hand(stats: &mut PlayerStats, game: &mut CasinoGameState) {
     }
     game.record_payout(wager, payout);
     game.pk_phase = PkPhase::Settled;
+    // Result stays on the felt this long, then cards & chips are cleared for the next hand
+    game.pk_reveal_timer = 2.8;
     let net = i64::from(payout) - i64::from(wager);
     let net_s = if net > 0 {
         format!("+{} TW", net)
@@ -3700,12 +3770,22 @@ fn update_poker_reveal_timer(
     mut stats: ResMut<PlayerStats>,
     mut game: ResMut<CasinoGameState>,
 ) {
-    if game.pk_phase != PkPhase::Reveal {
+    let settled_on_felt = game.pk_phase == PkPhase::Settled && !game.pk_player.is_empty();
+    if game.pk_phase != PkPhase::Reveal && !settled_on_felt {
         return;
     }
     game.pk_reveal_timer -= time.delta_secs().min(0.05);
-    if game.pk_reveal_timer <= 0.0 {
+    if game.pk_reveal_timer > 0.0 {
+        return;
+    }
+    if game.pk_phase == PkPhase::Reveal {
         settle_poker_hand(&mut stats, &mut game);
+    } else {
+        // Hand over: sweep cards & chips off the table, back to choosing bets
+        game.pk_player.clear();
+        game.pk_dealer.clear();
+        game.pk_played = false;
+        game.pk_phase = PkPhase::Betting;
     }
 }
 
@@ -4811,7 +4891,9 @@ fn refresh_casino_ui(
                 }
             }
             CasinoDynamicText::PkDealerHand => {
-                if game.pk_dealer.is_empty() || game.pk_phase == PkPhase::Decide {
+                if game.pk_dealer.is_empty() {
+                    "BILLARY: -".to_string()
+                } else if game.pk_phase == PkPhase::Decide {
                     "BILLARY: ? ? ?".to_string()
                 } else {
                     let (h, _) = eval_three_card(&game.pk_dealer);
@@ -5139,11 +5221,82 @@ struct Casino3dChip {
     sweep: Option<(f32, Vec3)>,
 }
 
+/// Right-side Pair Plus pay table, shown only while seated at 3 Card Poker.
+#[derive(Component)]
+struct PokerPayoutBox;
+
+/// A line of the Pair Plus pay table; lit gold when the player's current hand matches.
+#[derive(Component)]
+struct PokerPayRow(PkHand);
+
+/// Shows the Pair Plus pay table while playing 3 Card Poker, matched to the width of the HUD
+/// score card and placed just under the ONLINE box (or where it would be when offline).
+#[allow(clippy::type_complexity)]
+fn update_poker_payout_box(
+    stats: Res<PlayerStats>,
+    game: Res<CasinoGameState>,
+    mut box_q: Query<&mut Node, With<PokerPayoutBox>>,
+    score_q: Query<&ComputedNode, With<crate::ui::HudScoreBox>>,
+    online_text_q: Query<&Parent, With<crate::net::NetPlayersText>>,
+    online_q: Query<(&Node, &ComputedNode, &ViewVisibility), Without<PokerPayoutBox>>,
+    mut row_q: Query<(&PokerPayRow, &mut TextColor)>,
+) {
+    let Ok(mut node) = box_q.get_single_mut() else {
+        return;
+    };
+    let show = stats.casino_open && game.station == CasinoStationKind::ThreeCardPoker;
+    let want = if show { Display::Flex } else { Display::None };
+    if node.display != want {
+        node.display = want;
+    }
+    if !show {
+        return;
+    }
+    if let Ok(score) = score_q.get_single() {
+        let w = score.size().x * score.inverse_scale_factor();
+        if w > 1.0 && node.width != Val::Px(w) {
+            node.width = Val::Px(w);
+        }
+    }
+    let mut top = 96.0;
+    if let Some((on_node, on_size, on_vis)) = online_text_q
+        .iter()
+        .next()
+        .and_then(|p| online_q.get(p.get()).ok())
+    {
+        if on_vis.get() {
+            if let Val::Px(t) = on_node.top {
+                top = t + on_size.size().y * on_size.inverse_scale_factor() + 6.0;
+            }
+        }
+    }
+    if node.top != Val::Px(top) {
+        node.top = Val::Px(top);
+    }
+    let current = if game.pk_player.is_empty() {
+        None
+    } else {
+        Some(eval_three_card(&game.pk_player).0)
+    };
+    for (row, mut col) in &mut row_q {
+        let want = if Some(row.0) == current {
+            Color::srgb(0.40, 1.0, 0.55)
+        } else {
+            Color::WHITE
+        };
+        if col.0 != want {
+            col.0 = want;
+        }
+    }
+}
+
 /// Glowing ring + chip stack on a 3 Card Poker betting spot (0 Pair Plus, 1 Ante, 2 Play),
 /// shown while that bet is active.
 #[derive(Component)]
 struct PokerBetMarker {
     spot: usize,
+    /// `true` = the chip stack (only while a hand is on the felt), `false` = the glowing ring.
+    chips: bool,
 }
 
 #[derive(Component)]
@@ -5625,6 +5778,22 @@ fn update_casino_3d_blackjack(
         sync.chips_pending = hands > 0 && !player.is_empty();
     }
 
+    // Hand cleared from the felt (3 Card Poker after a settled hand): discard what's on the table
+    if player.is_empty() && dealer.is_empty() && (sync.pn > 0 || sync.dn > 0) {
+        for (_, mut c, tf, mut vis) in &mut card_q {
+            *vis = Visibility::Visible;
+            if c.discard.is_none() {
+                c.discard = Some((0.0, tf.translation));
+            }
+        }
+        for (e, _, _) in &chip_q {
+            commands.entity(e).despawn_recursive();
+        }
+        sync.pn = 0;
+        sync.dn = 0;
+        sync.chips = 0;
+    }
+
     // Launch newly drawn cards from the shoe (alternating player, dealer, player, dealer).
     // Blackjack hides the dealer's hole card; poker deals all of Billary's cards face down.
     let plen = player.len();
@@ -5809,16 +5978,21 @@ fn update_poker_bet_markers(
     mut q: Query<(&PokerBetMarker, &mut Visibility, &mut Transform)>,
 ) {
     let at_table = stats.casino_open && game.station == CasinoStationKind::ThreeCardPoker;
-    let in_hand = matches!(game.pk_phase, PkPhase::Decide | PkPhase::Reveal);
+    // Cards are on the felt from DEAL until the table is cleared after the result
+    let in_hand = !game.pk_player.is_empty();
     let pulse = 1.0 + 0.06 * (time.elapsed_secs() * 5.0).sin();
     for (m, mut vis, mut tf) in &mut q {
-        let active = match m.spot {
-            0 => game.pk_pair_plus > 0 && (at_table || in_hand),
-            1 => at_table || in_hand,
-            _ => game.pk_played && game.pk_phase != PkPhase::Betting && (at_table || in_hand),
+        let selected = match m.spot {
+            0 => game.pk_pair_plus > 0,
+            1 => true,
+            _ => game.pk_played && in_hand,
         };
-        *vis = if active { Visibility::Inherited } else { Visibility::Hidden };
-        tf.scale = Vec3::splat(pulse);
+        // Ring marks the selected/active bets; chips only sit on the felt during a hand
+        let show = selected && if m.chips { in_hand } else { at_table || in_hand };
+        *vis = if show { Visibility::Inherited } else { Visibility::Hidden };
+        if !m.chips {
+            tf.scale = Vec3::splat(pulse);
+        }
     }
 }
 

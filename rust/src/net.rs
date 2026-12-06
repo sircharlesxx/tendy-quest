@@ -589,8 +589,10 @@ struct NetEntity;
 #[derive(Component)]
 struct NetMarker;
 
+/// The "ONLINE (PLAYER) | n/5" line; its parent is the top-right online box (the casino's
+/// 3 Card Poker payout box sits just below it).
 #[derive(Component)]
-struct NetPlayersText;
+pub(crate) struct NetPlayersText;
 
 #[derive(Component)]
 struct NetEventText;
