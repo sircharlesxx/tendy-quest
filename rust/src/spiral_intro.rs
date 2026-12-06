@@ -1,7 +1,7 @@
 //! 8-bit stairwell intro to the Casino (B route of the Pub 217 portal cutscene).
 //!
 //! After the crew follows the cloaked sage behind the bar and down the steps, the screen cuts to
-//! a flat, side-on pixel-art scene: Stan (holding a lantern), TJ, Nate and Glenn standing in a
+//! a flat, side-on pixel-art scene: Stan (holding a lantern), TJ, Nate, Glenn and Derek standing in a
 //! line on stone steps that descend along a mossy gold-brick wall. Everything is drawn in code
 //! into a 192x108 image shown full-screen with nearest-neighbour sampling. The scene is still;
 //! only the lantern flame and its dithered light flicker. NES-style typewriter text box and a
@@ -197,6 +197,38 @@ const GLENN: [&str; 27] = [
     "...KKKKKKKKKKK..",
 ];
 
+/// Derek: grey hoodie (hood bunched at the shoulders, drawstrings, kangaroo pocket), beard,
+/// dark hair, navy pants and black shoes.
+const DEREK: [&str; 27] = [
+    "................",
+    ".....KKKKKK.....",
+    "....KHHHHHHK....",
+    "...KHHHHHHHHK...",
+    "...KHSSSSSSHK...",
+    "...KSWBSSWBSK...",
+    "...KSSSSSSSSK...",
+    "...KRSSMMSSRK...",
+    "...KRRRRRRRRK...",
+    "....KRRRRRRK....",
+    "..KDDKRRRRKDDK..",
+    ".KTTTTTTTTTTTTK.",
+    ".KTTKTTLLTTKTTK.",
+    ".KTTKTTLLTTKTTK.",
+    ".KTTKTTTTTTKTTK.",
+    ".KTTKDDDDDDKTTK.",
+    ".KSSKDDDDDDKSSK.",
+    ".KKKKTTTTTTKKKK.",
+    "....KJJJJJJJK...",
+    "....KJJJKJJJK...",
+    "....KJJJKJJJK...",
+    "....KJJJKJJJK...",
+    "....KJJJKJJJK...",
+    "....KJJJKJJJK...",
+    "...KXXXXKXXXXK..",
+    "...KXXXXKXXXXK..",
+    "...KKKKKKKKKKK..",
+];
+
 /// Lantern Stan holds out at his side; `Y` is the lit amber glass, `F` the flame.
 const LANTERN: [&str; 8] = [
     "..K..",
@@ -262,6 +294,19 @@ fn glenn_color(c: char, _x: usize, _y: usize) -> Option<Rgb> {
         'T' => rgb(0.11, 0.11, 0.15),
         'J' => rgb(0.18, 0.20, 0.27),
         'R' => rgb(0.92, 0.18, 0.22),
+        _ => return None,
+    })
+}
+
+fn derek_color(c: char, _x: usize, _y: usize) -> Option<Rgb> {
+    Some(match c {
+        'H' => rgb(0.22, 0.15, 0.10),
+        'R' => rgb(0.16, 0.11, 0.08),
+        'T' => rgb(0.30, 0.31, 0.35),
+        'D' => rgb(0.18, 0.19, 0.22),
+        'L' => rgb(0.80, 0.82, 0.86),
+        'J' => rgb(0.14, 0.17, 0.26),
+        'X' => rgb(0.08, 0.08, 0.09),
         _ => return None,
     })
 }
@@ -460,7 +505,8 @@ fn build_scene() -> Scene8 {
         }
     }
 
-    // --- Party on the steps, against the wall: Glenn (top), Nate, TJ, Stan in front ---
+    // --- Party on the steps, against the wall: Derek (top), Glenn, Nate, TJ, Stan in front ---
+    blit(&mut base, &DEREK, 5, derek_color);
     blit(&mut base, &GLENN, 6, glenn_color);
     blit(&mut base, &NATE, 7, nate_color);
     blit(&mut base, &TJ, 8, tj_color);
