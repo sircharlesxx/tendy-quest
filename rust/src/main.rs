@@ -1,5 +1,6 @@
 mod audio;
 mod beer_fx;
+mod billary;
 mod boss;
 mod casino;
 mod casino_arcade;

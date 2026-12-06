@@ -114,6 +114,10 @@ pub struct TendyBarFill;
 #[derive(Component)]
 pub struct DashBarFill;
 
+/// The top-right score card (the casino's 3 Card Poker payout box copies its width).
+#[derive(Component)]
+pub struct HudScoreBox;
+
 /// The top-left status panel (resized by `adapt_ui_to_viewport`).
 #[derive(Component)]
 pub struct HudStatusPanel;
@@ -346,6 +350,7 @@ pub fn spawn_hud(mut commands: Commands, mut stats: ResMut<PlayerStats>) {
             // Top-right: Score + Controls hint
             parent
                 .spawn((
+                    HudScoreBox,
                     Node {
                         flex_direction: FlexDirection::Column,
                         align_items: AlignItems::FlexEnd,
