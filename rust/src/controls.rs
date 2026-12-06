@@ -618,6 +618,7 @@ fn update_pause_menu(
         if !next_state.input_unlocked(0.0)
             || stats.casino_open
             || stats.arcade_open
+            || stats.jazz_tip_open
             || stats.bartender_open
             || stats.char_select_open
             || stats.club_modal_open

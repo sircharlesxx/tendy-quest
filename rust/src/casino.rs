@@ -1,5 +1,6 @@
 //! Dedicated Level 3 (`GameState::CasinoPlay`): spacious 3D Tendy Palace Casino hall with
-//! Blackjack, Buffalo Stampede slots, and Lucky Ladies (cute women portrait) slots, all wagered
+//! Blackjack (Chillary), 3 Card Poker (Billary, `billary.rs`), Buffalo Stampede slots, and Lucky
+//! Ladies (cute women portrait) slots, all wagered
 //! and paid in persistent Tendy Wendies (`TW`), plus a swirling Return Portal back to Pub 217.
 //!
 //! Why: gives the Casino its own spacious 44m x 44m hall with unobstructed third-person camera
@@ -39,6 +40,7 @@ pub const CASINO_SPAWN_POS: Vec3 = Vec3::new(0.0, 0.0, -1400.0 + 13.5);
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CasinoStationKind {
     Blackjack,
+    ThreeCardPoker,
     BuffaloSlots,
     LuckyLadiesSlots,
     Cashier,
@@ -49,6 +51,7 @@ impl CasinoStationKind {
     fn prompt_text(self) -> &'static str {
         match self {
             Self::Blackjack => "PLAY BLACKJACK (TW) [F/E]",
+            Self::ThreeCardPoker => "PLAY 3 CARD POKER (TW) [F/E]",
             Self::BuffaloSlots => "BUFFALO STAMPEDE SLOTS [F/E]",
             Self::LuckyLadiesSlots => "LUCKY LADIES SLOTS [F/E]",
             Self::Cashier => "TENDY WENDY CASHIER [F/E]",
@@ -59,6 +62,7 @@ impl CasinoStationKind {
     fn title(self) -> &'static str {
         match self {
             Self::Blackjack => "BLACKJACK TABLE",
+            Self::ThreeCardPoker => "3 CARD POKER",
             Self::BuffaloSlots => "BUFFALO STAMPEDE SLOTS",
             Self::LuckyLadiesSlots => "LUCKY LADIES SLOTS",
             Self::Cashier => "TENDY WENDY CASHIER",
@@ -85,6 +89,7 @@ impl Plugin for CasinoPlugin {
                     update_chillary_dealers.run_if(sim_running),
                     update_casino_stations.run_if(gameplay_running),
                     update_blackjack_dealer_timer.run_if(sim_running),
+                    update_poker_reveal_timer.run_if(sim_running),
                     update_slot_spin_timer.run_if(sim_running),
                     handle_casino_modal_input.run_if(sim_running),
                     update_casino_3d_blackjack.run_if(sim_running),
@@ -92,6 +97,8 @@ impl Plugin for CasinoPlugin {
                     update_buffalo_stampede.run_if(sim_running),
                     update_casino_mirror_and_hair.run_if(sim_running),
                     update_casino_coins.run_if(sim_running),
+                    update_poker_bet_markers.run_if(sim_running),
+                    update_poker_payout_box,
                     update_casino_station_camera.run_if(sim_running),
                     update_casino_summon_city_squad.run_if(sim_running),
                     refresh_casino_ui,
@@ -119,6 +126,10 @@ pub(crate) struct CasinoArt {
     pub(crate) return_portal_sign: Handle<Image>,  // Casino South return portal sign
     pub(crate) blackjack_felt: Handle<Image>,      // Elliptical emerald Blackjack table layout decal
     pub(crate) chillary_portrait: Handle<Image>,   // Chillary Clinton dealer portrait
+    pub(crate) poker_felt: Handle<Image>,          // Crimson 3 Card Poker table layout decal
+    pub(crate) billary_portrait: Handle<Image>,    // Billary Clinton 3 Card Poker dealer portrait
+    pub(crate) sydney_topper: Handle<Image>,       // Sydney's Sweeney Slot cabinet topper
+    pub(crate) sydney_neon: Handle<Image>,         // Sydney's Sweeney Slot neon wall sign
     pub(crate) card_back: Handle<Image>,           // Royal crimson & gold card back
     pub(crate) card_faces: Vec<Handle<Image>>,     // 52 crisp playing card faces (suit * 13 + rank - 1)
     pub(crate) env_cubemap: Handle<Image>,         // Procedural neon-gold Casino IBL reflection cubemap
@@ -329,6 +340,155 @@ impl PxCanvas {
     }
 }
 
+/// 128x128 topper for Sydney's Sweeney Slot (`SYDNEY_CAB`): a glamorous platinum blonde with big
+/// side-swept waves, a wink, red lips, diamond earrings and a gold sequin dress, name banners.
+fn paint_sydney_topper() -> Image {
+    let mut c = PxCanvas::new(128, 128);
+    c.fill_grad([90, 10, 60], [200, 40, 110]);
+    for (x, y, r) in [(16.0_f32, 30.0_f32, 5.5_f32), (112.0, 34.0, 5.0), (18.0, 96.0, 4.5), (110.0, 92.0, 4.5)] {
+        c.sparkle(x, y, r, [255, 240, 200, 220]);
+    }
+    let hair = [250, 228, 150, 255];
+    let hair_hi = [255, 248, 210, 220];
+    let hair_lo = [214, 176, 92, 255];
+    // Big voluminous waves behind the face, swept to her right
+    c.ellipse(64.0, 62.0, 44.0, 42.0, hair);
+    c.ellipse(28.0, 84.0, 16.0, 30.0, hair);
+    c.ellipse(100.0, 88.0, 18.0, 30.0, hair);
+    c.ellipse(104.0, 104.0, 13.0, 14.0, hair);
+    for (x, y) in [(24.0_f32, 98.0_f32), (100.0, 74.0), (108.0, 100.0)] {
+        c.ellipse(x, y, 7.0, 3.0, hair_lo);
+    }
+    // Gold sequin dress & shoulders
+    let skin = [255, 222, 204, 255];
+    let skin_shade = [240, 192, 172, 255];
+    c.ellipse(64.0, 124.0, 38.0, 18.0, [222, 168, 48, 255]);
+    for k in 0..14 {
+        let x = 34.0 + k as f32 * 4.6;
+        c.circle(x, 114.0 + (k % 3) as f32 * 3.0, 1.2, [255, 244, 170, 255]);
+    }
+    c.rect(56, 86, 72, 106, skin);
+    c.ellipse(64.0, 94.0, 11.0, 5.0, skin_shade);
+    // Face
+    c.ellipse(64.0, 62.0, 26.0, 28.0, skin);
+    c.ellipse(64.0, 74.0, 21.0, 17.0, skin);
+    c.ellipse(46.0, 73.0, 6.5, 3.6, [255, 130, 150, 150]);
+    c.ellipse(82.0, 73.0, 6.5, 3.6, [255, 130, 150, 150]);
+    // Left eye open (smoky lid, blue iris), right eye a flirty wink
+    let (lx, ey) = (51.5_f32, 62.0_f32);
+    c.ellipse(lx, ey - 2.5, 8.0, 6.5, [150, 90, 130, 170]);
+    c.ellipse(lx, ey, 6.8, 6.4, [252, 252, 255, 255]);
+    c.ellipse(lx, ey + 0.5, 4.8, 5.2, [64, 150, 235, 255]);
+    c.ellipse(lx, ey + 1.2, 2.6, 3.0, [26, 20, 36, 255]);
+    c.circle(lx - 1.8, ey - 2.0, 1.8, [255, 255, 255, 255]);
+    c.line(lx - 8.0, ey - 5.5, lx + 7.0, ey - 6.5, 1.5, [36, 20, 30, 255]);
+    for k in 0..3 {
+        let x = lx - 7.0 - k as f32 * 1.4;
+        c.line(x + 2.0, ey - 5.0, x - 1.0, ey - 8.5 + k as f32, 0.8, [36, 20, 30, 255]);
+    }
+    let rx = 76.5_f32;
+    c.line(rx - 7.0, ey + 0.5, rx, ey + 3.0, 1.4, [36, 20, 30, 255]);
+    c.line(rx, ey + 3.0, rx + 7.0, ey + 0.5, 1.4, [36, 20, 30, 255]);
+    for k in 0..3 {
+        let x = rx + 2.0 + k as f32 * 2.2;
+        c.line(x, ey + 1.8, x + 2.0, ey + 4.5, 0.7, [36, 20, 30, 255]);
+    }
+    // Arched brows
+    c.line(lx - 7.0, ey - 11.0, lx + 6.0, ey - 12.5, 1.1, [168, 128, 70, 255]);
+    c.line(rx - 6.0, ey - 12.0, rx + 7.0, ey - 10.0, 1.1, [168, 128, 70, 255]);
+    // Nose, beauty mark, glossy red lips
+    c.circle(64.0, 71.0, 1.1, [222, 160, 146, 255]);
+    c.circle(76.0, 79.0, 1.0, [90, 50, 50, 255]);
+    c.ellipse(64.0, 80.5, 9.0, 3.6, [214, 24, 56, 255]);
+    c.ellipse(60.5, 79.0, 4.0, 2.4, [236, 40, 74, 255]);
+    c.ellipse(67.5, 79.0, 4.0, 2.4, [236, 40, 74, 255]);
+    c.ellipse(62.0, 81.5, 3.0, 1.0, [255, 150, 170, 200]);
+    // Side-swept bang over her right eye + crown shine
+    c.ellipse(78.0, 40.0, 26.0, 13.0, hair);
+    c.ellipse(90.0, 52.0, 12.0, 14.0, hair);
+    c.ellipse(46.0, 40.0, 14.0, 10.0, hair);
+    c.ellipse(70.0, 34.0, 16.0, 4.0, hair_hi);
+    c.ellipse(38.0, 66.0, 5.0, 16.0, hair);
+    // Diamond drop earrings
+    for x in [37.0_f32, 91.0] {
+        c.circle(x, 80.0, 1.6, [255, 255, 255, 255]);
+        c.line(x, 81.0, x, 86.0, 0.6, [230, 240, 255, 255]);
+        c.sparkle(x, 88.0, 4.0, [210, 240, 255, 255]);
+    }
+    // Name banners
+    c.rect(0, 0, 127, 19, [40, 4, 28, 220]);
+    c.text_centered("SYDNEY'S", 3, 2, [255, 222, 96, 255]);
+    c.rect(0, 112, 127, 127, [40, 4, 28, 220]);
+    c.text_centered("SWEENEY SLOT", 116, 1, [255, 190, 230, 255]);
+    c.border_frame(3, [255, 208, 86, 255]);
+    c.into_image()
+}
+
+/// 256x128 neon wall sign for Sydney's Sweeney Slot: glowing tube outline of a glam blonde's face
+/// (big waves, wink, red lips) beside SYDNEY'S / SWEENEY / SLOT. Transparent background.
+fn paint_sydney_neon() -> Image {
+    let mut c = PxCanvas::new(256, 128);
+    // Neon tube: soft wide halo, then a bright core
+    let tube = |c: &mut PxCanvas, pts: &[(f32, f32)], col: [u8; 3]| {
+        for w in pts.windows(2) {
+            c.line(w[0].0, w[0].1, w[1].0, w[1].1, 3.2, [col[0], col[1], col[2], 55]);
+        }
+        for w in pts.windows(2) {
+            c.line(w[0].0, w[0].1, w[1].0, w[1].1, 1.1, [col[0], col[1], col[2], 255]);
+        }
+        for w in pts.windows(2) {
+            c.line(w[0].0, w[0].1, w[1].0, w[1].1, 0.45, [255, 250, 245, 255]);
+        }
+    };
+    let arc = |cx: f32, cy: f32, rx: f32, ry: f32, a0: f32, a1: f32| -> Vec<(f32, f32)> {
+        (0..=24)
+            .map(|i| {
+                let a = a0 + (a1 - a0) * i as f32 / 24.0;
+                (cx + rx * a.cos(), cy + ry * a.sin())
+            })
+            .collect()
+    };
+    let gold = [255, 214, 90];
+    let pink = [255, 80, 200];
+    let red = [255, 40, 70];
+    let blue = [90, 200, 255];
+    // Backing panel so the tubes read against the wall
+    c.rect(2, 2, 253, 125, [24, 6, 30, 170]);
+    // Hair: big crown wave, then wavy fall down both sides (heavier on her right)
+    tube(&mut c, &arc(60.0, 58.0, 40.0, 42.0, PI * 1.05, PI * 1.95), gold);
+    tube(&mut c, &[(22.0, 54.0), (16.0, 72.0), (24.0, 86.0), (16.0, 100.0), (24.0, 114.0)], gold);
+    tube(&mut c, &[(98.0, 54.0), (106.0, 70.0), (98.0, 84.0), (108.0, 98.0), (100.0, 114.0)], gold);
+    tube(&mut c, &arc(76.0, 40.0, 22.0, 12.0, PI * 0.95, PI * 0.05), gold); // side-swept bang
+    // Face outline & chin
+    tube(&mut c, &arc(60.0, 64.0, 22.0, 32.0, 0.0, PI), pink);
+    tube(&mut c, &[(38.0, 54.0), (38.0, 64.0)], pink);
+    tube(&mut c, &[(82.0, 54.0), (82.0, 64.0)], pink);
+    // Open eye (left) and a wink (right)
+    tube(&mut c, &arc(50.0, 70.0, 7.0, 3.5, PI, PI * 2.0), blue);
+    tube(&mut c, &arc(50.0, 70.0, 7.0, 3.0, 0.0, PI), blue);
+    tube(&mut c, &arc(71.0, 69.0, 6.5, 3.5, 0.2, PI - 0.2), blue);
+    // Lips
+    tube(&mut c, &arc(60.0, 85.0, 8.0, 3.5, 0.0, PI), red);
+    tube(&mut c, &[(52.0, 85.0), (56.0, 82.0), (60.0, 83.5), (64.0, 82.0), (68.0, 85.0)], red);
+    // Neck & shoulders
+    tube(&mut c, &[(52.0, 96.0), (50.0, 108.0), (34.0, 118.0)], pink);
+    tube(&mut c, &[(68.0, 96.0), (70.0, 108.0), (86.0, 118.0)], pink);
+    // Lettering with a soft glow
+    let glow_text = |c: &mut PxCanvas, t: &str, x: i32, y: i32, sc: i32, col: [u8; 3]| {
+        for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+            c.text_at(t, x + dx, y + dy, sc, [col[0], col[1], col[2], 70]);
+        }
+        c.text_at(t, x, y, sc, [col[0], col[1], col[2], 255]);
+    };
+    glow_text(&mut c, "SYDNEY'S", 128, 16, 2, pink);
+    glow_text(&mut c, "SWEENEY", 130, 46, 2, pink);
+    glow_text(&mut c, "SLOT", 136, 78, 3, gold);
+    for k in 0..6 {
+        c.sparkle(132.0 + k as f32 * 21.0, 110.0, 3.0, [255, 240, 200, 230]);
+    }
+    c.into_image()
+}
+
 /// Paints a charming stylized portrait (`128x128` for cabinet toppers & showcase, or `64x64` reel tile).
 #[derive(Clone, Copy)]
 enum CuteLady {
@@ -535,12 +695,18 @@ fn suit_canvas(suit: usize, bg: [u8; 4]) -> PxCanvas {
     };
     match suit {
         0 => {
-            // Spade
-            c.circle(12.0, 7.5, 4.5, col);
-            c.circle(7.8, 12.2, 4.4, col);
-            c.circle(16.2, 12.2, 4.4, col);
-            c.line(12.0, 11.0, 12.0, 20.5, 1.8, col);
-            c.rect(9, 19, 15, 21, col);
+            // Spade: pointed top widening into two round lower lobes (an upside-down heart),
+            // flared stem. Must not read as a club (three round lobes).
+            for y in 2..=12_i32 {
+                let half = ((y - 2) as f32 * 0.82).round() as i32;
+                c.rect(12 - half, y, 12 + half, y, col);
+            }
+            c.circle(7.9, 13.0, 4.3, col);
+            c.circle(16.1, 13.0, 4.3, col);
+            c.rect(11, 13, 13, 19, col);
+            c.line(12.0, 16.0, 8.5, 21.0, 1.0, col);
+            c.line(12.0, 16.0, 15.5, 21.0, 1.0, col);
+            c.rect(8, 20, 16, 21, col);
         }
         1 => {
             // Heart
@@ -648,6 +814,94 @@ fn paint_blackjack_felt() -> Image {
             }
         }
     }
+    c.into_image()
+}
+
+/// 256x160 elliptical 3 Card Poker layout decal: crimson felt, PAIR PLUS / ANTE / PLAY circles.
+fn paint_poker_felt() -> Image {
+    let mut c = PxCanvas::new(256, 160);
+    c.ellipse(128.0, 80.0, 124.0, 76.0, [120, 14, 30, 255]);
+    c.ellipse(128.0, 80.0, 118.0, 70.0, [214, 176, 84, 190]);
+    c.ellipse(128.0, 80.0, 115.0, 67.0, [98, 10, 26, 255]);
+    // Billary's cards land along the top edge; rules sit between his cards and the player's
+    c.text_centered("DEALER QUALIFIES WITH QUEEN HIGH", 43, 1, [246, 226, 220, 255]);
+    c.text_centered("PAIR PLUS 40 30 6 3 1", 53, 1, [246, 226, 220, 255]);
+    // Pair Plus / Ante / Play betting spots in a column right of the player's cards
+    // (decal spans 3.2 x 2.0 table units over 256 x 160 px: 80 px per unit, origin at centre)
+    for (spot, label) in POKER_SPOTS.iter().zip(["PAIR PLUS", "ANTE", "PLAY"]) {
+        let (cx, cy) = (128.0 + spot.x * 80.0, 80.0 + spot.y * 80.0);
+        c.circle(cx, cy, 8.0, [255, 214, 96, 255]);
+        c.circle(cx, cy, 6.0, [98, 10, 26, 255]);
+        c.text_at(label, cx as i32 + 13, cy as i32 - 3, 1, [255, 222, 96, 255]);
+    }
+    c.rect(52, 111, 204, 112, [214, 176, 84, 150]);
+    c.text_centered("3 CARD POKER", 116, 2, [255, 222, 96, 255]);
+    for y in 0..160 {
+        for x in 0..256 {
+            let dx = (x as f32 + 0.5 - 128.0) / 124.0;
+            let dy = (y as f32 + 0.5 - 80.0) / 76.0;
+            if dx * dx + dy * dy > 1.0 {
+                let i = ((y * 256 + x) * 4) as usize;
+                c.data[i..i + 4].copy_from_slice(&[0, 0, 0, 0]);
+            }
+        }
+    }
+    c.into_image()
+}
+
+/// Stylized Billary Clinton dealer portrait (silver hair, big nose, ruddy grin, navy suit, red tie).
+fn paint_billary_portrait() -> Image {
+    let mut c = PxCanvas::new(128, 128);
+    c.fill_grad([70, 10, 28], [120, 24, 44]);
+    for (bx, by, r, col) in [
+        (20.0_f32, 26.0_f32, 11.0_f32, [255, 224, 120, 70]),
+        (106.0, 30.0, 12.0, [255, 160, 160, 60]),
+        (24.0, 96.0, 9.0, [255, 214, 100, 55]),
+    ] {
+        c.circle(bx, by, r, col);
+    }
+    let skin = [242, 186, 160, 255];
+    let hair = [222, 222, 226, 255];
+    // Navy suit, white shirt, red tie
+    c.ellipse(64.0, 124.0, 46.0, 22.0, [22, 30, 62, 255]);
+    c.rect(54, 86, 74, 104, skin);
+    c.ellipse(64.0, 108.0, 13.0, 11.0, [248, 248, 252, 255]);
+    c.line(64.0, 102.0, 64.0, 126.0, 3.2, [196, 24, 36, 255]);
+    c.circle(64.0, 102.0, 3.6, [196, 24, 36, 255]);
+    c.line(50.0, 102.0, 60.0, 124.0, 2.0, [12, 18, 40, 255]);
+    c.line(78.0, 102.0, 68.0, 124.0, 2.0, [12, 18, 40, 255]);
+    c.rect(40, 110, 45, 113, [196, 24, 36, 255]);
+    c.rect(40, 110, 42, 111, [40, 60, 160, 255]);
+    // Face, ears, cheeks
+    c.ellipse(38.0, 64.0, 5.0, 8.0, skin);
+    c.ellipse(90.0, 64.0, 5.0, 8.0, skin);
+    c.ellipse(64.0, 62.0, 26.0, 30.0, skin);
+    c.ellipse(64.0, 76.0, 22.0, 16.0, skin);
+    c.ellipse(48.0, 72.0, 7.0, 4.5, [236, 120, 110, 150]);
+    c.ellipse(80.0, 72.0, 7.0, 4.5, [236, 120, 110, 150]);
+    // Squinty eyes & bushy grey brows
+    for sx in [-1.0_f32, 1.0_f32] {
+        let ex = 64.0 + sx * 11.0;
+        let ey = 58.0;
+        c.ellipse(ex, ey, 6.0, 3.6, [252, 252, 255, 255]);
+        c.circle(ex, ey, 2.8, [70, 110, 160, 255]);
+        c.circle(ex, ey, 1.5, [16, 22, 40, 255]);
+        c.line(ex - 7.0, ey - 7.0, ex + 7.0, ey - 7.5 - sx * 0.8, 1.9, [176, 174, 172, 255]);
+    }
+    // Big rounded nose
+    c.ellipse(64.0, 68.0, 7.0, 8.0, [232, 160, 142, 255]);
+    c.ellipse(62.0, 66.0, 2.5, 2.5, [250, 206, 186, 200]);
+    // Wide grin
+    c.ellipse(64.0, 82.0, 13.0, 5.0, [176, 70, 70, 255]);
+    c.ellipse(64.0, 81.0, 10.5, 3.0, [252, 252, 248, 255]);
+    // Thick swept-back silver hair
+    c.ellipse(64.0, 36.0, 30.0, 14.0, hair);
+    c.ellipse(42.0, 44.0, 10.0, 12.0, hair);
+    c.ellipse(86.0, 44.0, 10.0, 12.0, hair);
+    c.ellipse(70.0, 30.0, 22.0, 8.0, [244, 244, 248, 230]);
+    c.sparkle(20.0, 22.0, 5.5, [255, 244, 188, 235]);
+    c.sparkle(108.0, 22.0, 5.0, [255, 244, 188, 235]);
+    c.border_frame(3, [255, 208, 86, 255]);
     c.into_image()
 }
 
@@ -896,6 +1150,21 @@ fn paint_bartender_portrait() -> Image {
     c.into_image()
 }
 
+/// Unit cube whose front (+Z) face shows a texture right side up (Bevy's `Cuboid` maps it with
+/// v = 0 at the bottom, flipping pictures). Used for casino signs and slot toppers.
+fn upright_front_box() -> Mesh {
+    let mut mesh = Mesh::from(Cuboid::from_size(Vec3::ONE));
+    if let Some(bevy::render::mesh::VertexAttributeValues::Float32x2(uvs)) =
+        mesh.attribute_mut(Mesh::ATTRIBUTE_UV_0)
+    {
+        // Vertices 0..4 are the front face (see bevy_mesh primitives/dim3/cuboid.rs)
+        for uv in uvs.iter_mut().take(4) {
+            uv[1] = 1.0 - uv[1];
+        }
+    }
+    mesh
+}
+
 fn paint_womens_sign() -> Image {
     let mut c = PxCanvas::new(128, 64);
     c.fill_grad([48, 10, 46], [92, 16, 74]);
@@ -1008,6 +1277,10 @@ fn setup_casino_textures(mut commands: Commands, mut images: ResMut<Assets<Image
         return_portal_sign,
         blackjack_felt,
         chillary_portrait,
+        poker_felt: images.add(paint_poker_felt()),
+        billary_portrait: images.add(paint_billary_portrait()),
+        sydney_topper: images.add(paint_sydney_topper()),
+        sydney_neon: images.add(paint_sydney_neon()),
         card_back,
         card_faces,
         env_cubemap: images.add(paint_casino_env_cubemap()),
@@ -1128,6 +1401,66 @@ fn enter_casino_play(
         *vis = Visibility::Inherited;
     }
 
+    // 3 Card Poker Pair Plus pay table: right side under the ONLINE box, only while playing poker
+    commands
+        .spawn((
+            LevelEntity,
+            CasinoLevelEntity,
+            PokerPayoutBox,
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(124.0),
+                right: Val::Px(12.0),
+                width: Val::Px(200.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(3.0),
+                padding: UiRect::axes(Val::Px(9.0), Val::Px(7.0)),
+                border: UiRect::all(Val::Px(1.5)),
+                display: Display::None,
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.16, 0.03, 0.07, 0.86)),
+            BorderColor(Color::srgba(0.98, 0.78, 0.24, 0.85)),
+            BorderRadius::all(Val::Px(10.0)),
+            GlobalZIndex(950),
+        ))
+        .with_children(|b| {
+            b.spawn((
+                Text::new("PAIR PLUS PAYS"),
+                TextFont { font_size: 13.0, ..default() },
+                TextColor(Color::srgb(1.0, 0.84, 0.30)),
+            ));
+            for hand in [
+                PkHand::StraightFlush,
+                PkHand::ThreeOfAKind,
+                PkHand::Straight,
+                PkHand::Flush,
+                PkHand::Pair,
+            ] {
+                b.spawn(Node {
+                    width: Val::Percent(100.0),
+                    flex_direction: FlexDirection::Row,
+                    justify_content: JustifyContent::SpaceBetween,
+                    column_gap: Val::Px(8.0),
+                    ..default()
+                })
+                .with_children(|row| {
+                    row.spawn((
+                        PokerPayRow(hand),
+                        Text::new(hand.name()),
+                        TextFont { font_size: 12.0, ..default() },
+                        TextColor(Color::WHITE),
+                    ));
+                    row.spawn((
+                        PokerPayRow(hand),
+                        Text::new(format!("{}:1", hand.pair_plus_odds())),
+                        TextFont { font_size: 12.0, ..default() },
+                        TextColor(Color::WHITE),
+                    ));
+                });
+            }
+        });
+
     // Persistent top-right "Teleport Remaining City Players Here [T]" control in CasinoPlay
     commands
         .spawn((
@@ -1222,6 +1555,9 @@ fn enter_casino_play(
 
     let orig = CASINO_LEVEL_ORIGIN;
     let unit_box = meshes.add(Cuboid::from_size(Vec3::ONE));
+    // Bevy's Cuboid maps its front (+Z) face with the texture's top row at the bottom, so
+    // pictures on a plain box show upside down. Signs & toppers use this box, front face flipped.
+    let sign_box = meshes.add(upright_front_box());
     let unit_cyl = meshes.add(Cylinder::new(1.0, 1.0));
     let unit_sphere = meshes.add(Sphere::new(1.0));
     let ring_mesh = meshes.add(Torus::new(1.16, 1.35));
@@ -1345,6 +1681,34 @@ fn enter_casino_play(
             ..default()
         })
     });
+    let sydney_screen_mat = materials.add(StandardMaterial {
+        base_color: Color::WHITE,
+        base_color_texture: Some(art.sydney_topper.clone()),
+        emissive: LinearRgba::rgb(1.2, 1.1, 1.25),
+        emissive_texture: Some(art.sydney_topper.clone()),
+        unlit: true,
+        ..default()
+    });
+    // Sydney's Sweeney Slot neon sign on the east wall, right behind her cabinet
+    {
+        let (cp, _) = slot_cab_pose(SYDNEY_CAB);
+        commands.spawn((
+            LevelEntity,
+            CasinoLevelEntity,
+            Mesh3d(meshes.add(Rectangle::new(5.2, 2.6))),
+            MeshMaterial3d(materials.add(StandardMaterial {
+                base_color: Color::WHITE,
+                base_color_texture: Some(art.sydney_neon.clone()),
+                emissive: LinearRgba::rgb(1.6, 1.4, 1.6),
+                emissive_texture: Some(art.sydney_neon.clone()),
+                alpha_mode: AlphaMode::Blend,
+                unlit: true,
+                ..default()
+            })),
+            Transform::from_translation(CASINO_LEVEL_ORIGIN + Vec3::new(21.9, 6.35, cp.z))
+                .with_rotation(Quat::from_rotation_y(-FRAC_PI_2)),
+        ));
+    }
     let portal_sign_mat = materials.add(StandardMaterial {
         base_color: Color::WHITE,
         base_color_texture: Some(art.return_portal_sign.clone()),
@@ -1819,7 +2183,7 @@ fn enter_casino_play(
     commands.spawn((
         LevelEntity,
         CasinoLevelEntity,
-        Mesh3d(unit_box.clone()),
+        Mesh3d(sign_box.clone()),
         MeshMaterial3d(marquee_mat),
         Transform::from_translation(orig + Vec3::new(0.0, 9.2, -21.82))
             .with_scale(Vec3::new(8.8, 3.3, 0.08)),
@@ -1863,7 +2227,8 @@ fn enter_casino_play(
     });
     let bulb_mesh = meshes.add(Sphere::new(0.05));
 
-    // CENTER FLOOR: three emerald Blackjack tables, every single one dealt by Chillary Clinton
+    // CENTER FLOOR: two emerald Blackjack tables dealt by Chillary Clinton, plus Billary Clinton's
+    // crimson 3 Card Poker table on the left (`POKER_TABLE`)
     let chillary_mats = crate::chillary::make_chillary_materials(&mut materials);
     let leather_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.20, 0.06, 0.07),
@@ -1875,6 +2240,26 @@ fn enter_casino_play(
         base_color_texture: Some(art.blackjack_felt.clone()),
         alpha_mode: AlphaMode::Blend,
         perceptual_roughness: 0.85,
+        ..default()
+    });
+    let poker_decal_mat = materials.add(StandardMaterial {
+        base_color: Color::WHITE,
+        base_color_texture: Some(art.poker_felt.clone()),
+        alpha_mode: AlphaMode::Blend,
+        perceptual_roughness: 0.85,
+        ..default()
+    });
+    // Glowing ring + chip stack shown on each active 3 Card Poker betting spot
+    let spot_ring_mesh = meshes.add(Torus::new(0.088, 0.106));
+    let spot_glow_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(1.0, 0.86, 0.30),
+        emissive: LinearRgba::rgb(3.2, 2.4, 0.6),
+        unlit: true,
+        ..default()
+    });
+    let felt_crimson_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.40, 0.04, 0.10),
+        perceptual_roughness: 0.82,
         ..default()
     });
     let acrylic_mat = materials.add(StandardMaterial {
@@ -1902,6 +2287,12 @@ fn enter_casino_play(
     let decal_mesh = meshes.add(Plane3d::new(Vec3::Y, Vec2::new(1.6, 1.0)));
     for (ti, (tp, yaw)) in BJ_TABLES.iter().enumerate() {
         let tpos = orig + *tp;
+        let is_poker = ti == POKER_TABLE;
+        let (felt_mat, table_decal) = if is_poker {
+            (felt_crimson_mat.clone(), poker_decal_mat.clone())
+        } else {
+            (felt_green_mat.clone(), decal_mat.clone())
+        };
         commands.spawn((
             LevelEntity,
             CasinoLevelEntity,
@@ -1930,12 +2321,12 @@ fn enter_casino_play(
                 ));
                 t.spawn((
                     Mesh3d(unit_cyl.clone()),
-                    MeshMaterial3d(felt_green_mat.clone()),
+                    MeshMaterial3d(felt_mat),
                     Transform::from_xyz(0.0, 1.31, 0.0).with_scale(Vec3::new(2.30, 0.06, 1.62)),
                 ));
                 t.spawn((
                     Mesh3d(decal_mesh.clone()),
-                    MeshMaterial3d(decal_mat.clone()),
+                    MeshMaterial3d(table_decal),
                     Transform::from_xyz(0.0, 1.345, 0.0),
                 ));
                 t.spawn((
@@ -1974,6 +2365,37 @@ fn enter_casino_play(
                             Transform::from_xyz(-0.6 + s as f32 * 0.3, 1.41 + k as f32 * 0.028, -1.3)
                                 .with_scale(Vec3::new(0.07, 0.026, 0.07)),
                         ));
+                    }
+                }
+                if is_poker {
+                    for (spot, pos) in POKER_SPOTS.iter().enumerate() {
+                        t.spawn((
+                            PokerBetMarker { spot, chips: false },
+                            Transform::from_xyz(pos.x, 1.352, pos.y),
+                            Visibility::Hidden,
+                        ))
+                        .with_children(|m| {
+                            m.spawn((
+                                Mesh3d(spot_ring_mesh.clone()),
+                                MeshMaterial3d(spot_glow_mat.clone()),
+                                Transform::from_scale(Vec3::new(1.0, 0.4, 1.0)),
+                            ));
+                        });
+                        t.spawn((
+                            PokerBetMarker { spot, chips: true },
+                            Transform::from_xyz(pos.x, 1.352, pos.y),
+                            Visibility::Hidden,
+                        ))
+                        .with_children(|m| {
+                            for k in 0..3 {
+                                m.spawn((
+                                    Mesh3d(chip_mesh.clone()),
+                                    MeshMaterial3d(chip_mats[(spot + k) % 4].clone()),
+                                    Transform::from_xyz(0.0, 0.014 + k as f32 * 0.027, 0.0)
+                                        .with_scale(Vec3::splat(0.85)),
+                                ));
+                            }
+                        });
                     }
                 }
                 // Player leather stools & overhead brass table pendant light
@@ -2020,6 +2442,11 @@ fn enter_casino_play(
                     Visibility::default(),
                 ))
                 .with_children(|d| {
+                    if is_poker {
+                        // Billary Clinton deals 3 Card Poker at the left table
+                        crate::billary::spawn_billary_dealer_rig(d, &mut meshes, &mut materials, ti);
+                        return;
+                    }
                     crate::chillary::spawn_chillary_dealer_rig(d, &mut meshes, &chillary_mats, ti);
                     for (hi, hx) in [-0.14_f32, 0.0, 0.14].iter().enumerate() {
                         d.spawn((
@@ -2074,6 +2501,8 @@ fn enter_casino_play(
         let body_mat = if buffalo { bronze_cab_mat.clone() } else { rose_cab_mat.clone() };
         let topper_mat = if buffalo {
             buffalo_screen_mat.clone()
+        } else if cab == SYDNEY_CAB {
+            sydney_screen_mat.clone()
         } else {
             lady_screen_mats[cab % 3].clone()
         };
@@ -2097,7 +2526,7 @@ fn enter_casino_play(
                     Transform::from_xyz(0.0, 1.55, 0.0).with_scale(Vec3::new(1.75, 3.1, 1.35)),
                 ));
                 c.spawn((
-                    Mesh3d(unit_box.clone()),
+                    Mesh3d(sign_box.clone()),
                     MeshMaterial3d(topper_mat),
                     Transform::from_xyz(0.0, 2.55, 0.69).with_scale(Vec3::new(
                         if buffalo { 1.48 } else { 1.24 },
@@ -2299,7 +2728,7 @@ fn enter_casino_play(
     commands.spawn((
         LevelEntity,
         CasinoLevelEntity,
-        Mesh3d(unit_box.clone()),
+        Mesh3d(sign_box.clone()),
         MeshMaterial3d(buffalo_screen_mat),
         Transform::from_translation(orig + Vec3::new(0.0, 3.8, -21.85))
             .with_scale(Vec3::new(4.2, 2.5, 0.08)),
@@ -2369,7 +2798,7 @@ fn enter_casino_play(
     commands.spawn((
         LevelEntity,
         CasinoLevelEntity,
-        Mesh3d(unit_box),
+        Mesh3d(sign_box.clone()),
         MeshMaterial3d(portal_sign_mat),
         Transform::from_translation(orig + Vec3::new(0.0, 6.2, 20.54))
             .with_rotation(Quat::from_rotation_y(PI))
@@ -2380,7 +2809,11 @@ fn enter_casino_play(
     let mut stations: Vec<(CasinoStationKind, usize, Vec3, Color)> = Vec::new();
     for (ti, (tp, yaw)) in BJ_TABLES.iter().enumerate() {
         let p = *tp + Quat::from_rotation_y(*yaw) * Vec3::new(0.0, 0.16, 3.0);
-        stations.push((CasinoStationKind::Blackjack, ti, p, Color::srgb(0.18, 0.95, 0.45)));
+        if ti == POKER_TABLE {
+            stations.push((CasinoStationKind::ThreeCardPoker, ti, p, Color::srgb(1.0, 0.30, 0.36)));
+        } else {
+            stations.push((CasinoStationKind::Blackjack, ti, p, Color::srgb(0.18, 0.95, 0.45)));
+        }
     }
     for cab in 0..SLOT_CABS {
         let (cp, cy) = slot_cab_pose(cab);
@@ -2649,6 +3082,103 @@ enum BjPhase {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+enum PkPhase {
+    /// Choosing Ante / Pair Plus (also the state after a settled hand).
+    Betting,
+    /// Cards dealt; the player decides PLAY or FOLD. Billary's cards stay face down.
+    Decide,
+    /// PLAY pressed: Billary flips his cards, then the hand settles.
+    Reveal,
+    Settled,
+}
+
+/// 3 Card Poker hand categories, weakest to strongest.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+enum PkHand {
+    HighCard,
+    Pair,
+    Flush,
+    Straight,
+    ThreeOfAKind,
+    StraightFlush,
+}
+
+impl PkHand {
+    fn name(self) -> &'static str {
+        match self {
+            Self::HighCard => "HIGH CARD",
+            Self::Pair => "PAIR",
+            Self::Flush => "FLUSH",
+            Self::Straight => "STRAIGHT",
+            Self::ThreeOfAKind => "THREE OF A KIND",
+            Self::StraightFlush => "STRAIGHT FLUSH",
+        }
+    }
+
+    /// Pair Plus pays (to 1): 40 / 30 / 6 / 3 / 1.
+    fn pair_plus_odds(self) -> u32 {
+        match self {
+            Self::StraightFlush => 40,
+            Self::ThreeOfAKind => 30,
+            Self::Straight => 6,
+            Self::Flush => 3,
+            Self::Pair => 1,
+            Self::HighCard => 0,
+        }
+    }
+
+    /// Ante Bonus pays (to 1) when the player PLAYs, win or lose: 5 / 4 / 1.
+    fn ante_bonus_odds(self) -> u32 {
+        match self {
+            Self::StraightFlush => 5,
+            Self::ThreeOfAKind => 4,
+            Self::Straight => 1,
+            _ => 0,
+        }
+    }
+}
+
+/// Ranks a 3-card hand. Returns its category and a score that orders any two hands
+/// (higher wins, equal = tie). Aces are high; A-2-3 is the lowest straight.
+fn eval_three_card(cards: &[Card]) -> (PkHand, u32) {
+    let mut v: Vec<u32> = cards
+        .iter()
+        .map(|c| if c.rank == 1 { 14 } else { u32::from(c.rank) })
+        .collect();
+    v.sort_unstable_by(|a, b| b.cmp(a));
+    if v.len() != 3 {
+        return (PkHand::HighCard, 0);
+    }
+    let flush = cards.iter().all(|c| c.suit == cards[0].suit);
+    let wheel = v == [14, 3, 2];
+    let straight = wheel || (v[0] == v[1] + 1 && v[1] == v[2] + 1);
+    let straight_high = if wheel { 3 } else { v[0] };
+    let (hand, keys) = if straight && flush {
+        (PkHand::StraightFlush, [straight_high, 0, 0])
+    } else if v[0] == v[2] {
+        (PkHand::ThreeOfAKind, [v[0], 0, 0])
+    } else if straight {
+        (PkHand::Straight, [straight_high, 0, 0])
+    } else if flush {
+        (PkHand::Flush, [v[0], v[1], v[2]])
+    } else if v[0] == v[1] {
+        (PkHand::Pair, [v[0], v[2], 0])
+    } else if v[1] == v[2] {
+        (PkHand::Pair, [v[1], v[0], 0])
+    } else {
+        (PkHand::HighCard, [v[0], v[1], v[2]])
+    };
+    let score = ((hand as u32) << 12) | (keys[0] << 8) | (keys[1] << 4) | keys[2];
+    (hand, score)
+}
+
+/// Billary plays only with Queen-high or better.
+fn dealer_qualifies(cards: &[Card]) -> bool {
+    let (hand, score) = eval_three_card(cards);
+    hand > PkHand::HighCard || (score >> 8) & 0xF >= 12
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum SlotTheme {
     Buffalo,
     LuckyLadies,
@@ -2670,6 +3200,18 @@ struct CasinoGameState {
     bj_msg: String,
     bj_hands: u32,
     bj_streak: u32,
+    // 3 Card Poker (Billary's table)
+    /// Last card game played (Blackjack or 3 Card Poker); drives the 3D cards & dealer animation.
+    card_game_poker: bool,
+    pk_ante: u32,
+    pk_pair_plus: u32,
+    pk_played: bool,
+    pk_phase: PkPhase,
+    pk_player: Vec<Card>,
+    pk_dealer: Vec<Card>,
+    pk_reveal_timer: f32,
+    pk_msg: String,
+    pk_hands: u32,
     // Slots
     slot_theme: SlotTheme,
     slot_cab: usize,
@@ -2728,6 +3270,17 @@ impl Default for CasinoGameState {
             bj_msg: "Chillary: Just chillin' at the 21 table. Pick a TW bet and hit DEAL!".to_string(),
             bj_hands: 0,
             bj_streak: 0,
+            card_game_poker: false,
+            pk_ante: 10,
+            pk_pair_plus: 0,
+            pk_played: false,
+            pk_phase: PkPhase::Betting,
+            pk_player: Vec::new(),
+            pk_dealer: Vec::new(),
+            pk_reveal_timer: 0.0,
+            pk_msg: "Billary: Pull up a stool. Pick your Ante, add Pair Plus if you're feelin' lucky, and DEAL!"
+                .to_string(),
+            pk_hands: 0,
             slot_theme: SlotTheme::Buffalo,
             slot_cab: 1,
             slot_bet: 10,
@@ -2806,6 +3359,15 @@ impl CasinoGameState {
         self.last_wager = wager;
         self.last_payout = payout;
         self.payout_seq = self.payout_seq.wrapping_add(1);
+    }
+
+    /// Table index whose 3D cards, chips and dealer are live (Billary's or the last Blackjack table).
+    fn active_card_table(&self) -> usize {
+        if self.card_game_poker {
+            POKER_TABLE
+        } else {
+            self.bj_table
+        }
     }
 
     fn vip_tier(&self) -> &'static str {
@@ -2941,6 +3503,11 @@ enum CasinoActionBtn {
     BjStand,
     BjDouble,
     BjSurrender,
+    PkAnte(u32),
+    PkPairPlus(u32),
+    PkDeal,
+    PkPlay,
+    PkFold,
     SlotBet(u32),
     SlotMaxBet,
     SlotHold(usize),
@@ -2954,11 +3521,15 @@ enum CasinoDynamicText {
     StatusMsg,
     BjDealerScore,
     BjPlayerScore,
+    PkDealerHand,
+    PkPlayerHand,
     CashierSummary,
 }
 
 #[derive(Component)]
 struct BjCardSlot {
+    /// `true` = a 3 Card Poker card slot, `false` = Blackjack.
+    poker: bool,
     is_dealer: bool,
     idx: usize,
 }
@@ -2976,6 +3547,7 @@ struct BjCardBackMask;
 enum CasinoPanel {
     TopHeader,
     Blackjack,
+    Poker,
     SlotBar,
     Cashier,
 }
@@ -2993,7 +3565,11 @@ fn open_casino_modal(
     game.station = station;
     game.display_tw = stats.tendy_wendies as f32;
     match station {
-        CasinoStationKind::Blackjack => game.bj_table = station_idx.min(BJ_TABLES.len() - 1),
+        CasinoStationKind::Blackjack => {
+            game.bj_table = station_idx.min(BJ_TABLES.len() - 1);
+            game.card_game_poker = false;
+        }
+        CasinoStationKind::ThreeCardPoker => game.card_game_poker = true,
         CasinoStationKind::BuffaloSlots | CasinoStationKind::LuckyLadiesSlots => {
             select_slot_cab(game, station_idx);
         }
@@ -3266,6 +3842,160 @@ fn blackjack_double(stats: &mut PlayerStats, game: &mut CasinoGameState) {
     }
 }
 
+/// 3 Card Poker: takes the Ante (+ optional Pair Plus) and deals 3 cards each.
+fn start_poker_deal(stats: &mut PlayerStats, game: &mut CasinoGameState) {
+    if matches!(game.pk_phase, PkPhase::Decide | PkPhase::Reveal) {
+        return;
+    }
+    let stake = game.pk_ante + game.pk_pair_plus;
+    if !stats.spend_tendy_wendies(stake) {
+        game.pk_msg = format!("Billary: That's {} TW on the felt. Claim the free +25 TW or bet smaller.", stake);
+        play_sfx("hack_deny");
+        return;
+    }
+    play_sfx("chip_bet");
+    game.card_game_poker = true;
+    game.pk_hands += 1;
+    game.pk_played = false;
+    game.pk_player.clear();
+    game.pk_dealer.clear();
+    for _ in 0..3 {
+        let p = game.draw_card();
+        game.pk_player.push(p);
+        let d = game.draw_card();
+        game.pk_dealer.push(d);
+    }
+    game.pk_phase = PkPhase::Decide;
+    let (hand, _) = eval_three_card(&game.pk_player);
+    game.pk_msg = format!(
+        "Billary: You've got {}. PLAY [P] for another {} TW, or FOLD [X]?",
+        hand.name(),
+        game.pk_ante
+    );
+}
+
+fn poker_play(stats: &mut PlayerStats, game: &mut CasinoGameState) {
+    if game.pk_phase != PkPhase::Decide {
+        return;
+    }
+    if !stats.spend_tendy_wendies(game.pk_ante) {
+        game.pk_msg = format!("Billary: PLAY needs {} TW more. Grab the free +25 TW or FOLD [X].", game.pk_ante);
+        play_sfx("hack_deny");
+        return;
+    }
+    play_sfx("chip_bet");
+    game.pk_played = true;
+    game.pk_phase = PkPhase::Reveal;
+    game.pk_reveal_timer = 0.85;
+    game.pk_msg = "Billary flips his cards...".to_string();
+}
+
+fn poker_fold(stats: &mut PlayerStats, game: &mut CasinoGameState) {
+    if game.pk_phase != PkPhase::Decide {
+        return;
+    }
+    game.pk_played = false;
+    settle_poker_hand(stats, game);
+}
+
+/// Pays out a 3 Card Poker hand. Pair Plus is paid even on a fold; Ante Bonus only when played.
+fn settle_poker_hand(stats: &mut PlayerStats, game: &mut CasinoGameState) {
+    let ante = game.pk_ante;
+    let pp = game.pk_pair_plus;
+    let (p_hand, p_score) = eval_three_card(&game.pk_player);
+    let (d_hand, d_score) = eval_three_card(&game.pk_dealer);
+    let wager = ante + pp + if game.pk_played { ante } else { 0 };
+
+    let mut payout = 0u32;
+    let mut notes: Vec<String> = Vec::new();
+
+    if pp > 0 {
+        let odds = p_hand.pair_plus_odds();
+        if odds > 0 {
+            payout += pp + pp * odds;
+            notes.push(format!("PAIR PLUS {}:1 +{} TW", odds, pp * odds));
+        } else {
+            notes.push("Pair Plus lost".to_string());
+        }
+    }
+
+    let verdict = if !game.pk_played {
+        format!("You folded {}. Billary had {}.", p_hand.name(), d_hand.name())
+    } else {
+        let bonus_odds = p_hand.ante_bonus_odds();
+        if bonus_odds > 0 {
+            payout += ante * bonus_odds;
+            notes.push(format!("ANTE BONUS {}:1 +{} TW", bonus_odds, ante * bonus_odds));
+        }
+        if !dealer_qualifies(&game.pk_dealer) {
+            // Ante wins 1:1, Play pushes
+            payout += ante * 2 + ante;
+            format!("Billary doesn't qualify ({}). Ante pays, Play pushes!", d_hand.name())
+        } else if p_score > d_score {
+            payout += ante * 4;
+            format!("Your {} beats Billary's {}!", p_hand.name(), d_hand.name())
+        } else if p_score == d_score {
+            payout += ante * 2;
+            format!("Tie, both {}. Ante & Play push.", p_hand.name())
+        } else {
+            format!("Billary's {} beats your {}.", d_hand.name(), p_hand.name())
+        }
+    };
+
+    if payout > 0 {
+        stats.add_tendy_wendies(payout);
+    }
+    if payout > wager {
+        play_sfx(if payout >= wager * 4 { "slot_jackpot" } else { "tendy" });
+    } else if payout == wager {
+        play_sfx("chip_bet");
+    } else {
+        play_sfx("hit");
+    }
+    game.record_payout(wager, payout);
+    game.pk_phase = PkPhase::Settled;
+    // Result stays on the felt this long, then cards & chips are cleared for the next hand
+    game.pk_reveal_timer = 2.8;
+    let net = i64::from(payout) - i64::from(wager);
+    let net_s = if net > 0 {
+        format!("+{} TW", net)
+    } else if net == 0 {
+        "even".to_string()
+    } else {
+        format!("{} TW", net)
+    };
+    let extra = if notes.is_empty() {
+        String::new()
+    } else {
+        format!(" {}.", notes.join(", "))
+    };
+    game.pk_msg = format!("Billary: {}{} Net {}. DEAL again?", verdict, extra, net_s);
+}
+
+fn update_poker_reveal_timer(
+    time: Res<Time<Real>>,
+    mut stats: ResMut<PlayerStats>,
+    mut game: ResMut<CasinoGameState>,
+) {
+    let settled_on_felt = game.pk_phase == PkPhase::Settled && !game.pk_player.is_empty();
+    if game.pk_phase != PkPhase::Reveal && !settled_on_felt {
+        return;
+    }
+    game.pk_reveal_timer -= time.delta_secs().min(0.05);
+    if game.pk_reveal_timer > 0.0 {
+        return;
+    }
+    if game.pk_phase == PkPhase::Reveal {
+        settle_poker_hand(&mut stats, &mut game);
+    } else {
+        // Hand over: sweep cards & chips off the table, back to choosing bets
+        game.pk_player.clear();
+        game.pk_dealer.clear();
+        game.pk_played = false;
+        game.pk_phase = PkPhase::Betting;
+    }
+}
+
 fn toggle_slot_hold(game: &mut CasinoGameState, col: usize) {
     if game.slot_spinning || col >= 3 {
         return;
@@ -3404,7 +4134,11 @@ fn update_casino_stations(
         return;
     };
 
-    let label = kind.prompt_text();
+    let label = if kind == CasinoStationKind::LuckyLadiesSlots && station_idx == SYDNEY_CAB {
+        "SYDNEY'S SWEENEY SLOT [F/E]"
+    } else {
+        kind.prompt_text()
+    };
     if prompt_q.is_empty() {
         commands
             .spawn((
@@ -3621,6 +4355,13 @@ fn handle_casino_modal_input(
                     }
                     CasinoStationKind::BuffaloSlots => game.slot_theme = SlotTheme::Buffalo,
                     CasinoStationKind::LuckyLadiesSlots => game.slot_theme = SlotTheme::LuckyLadies,
+                    CasinoStationKind::Blackjack => {
+                        if game.bj_table == POKER_TABLE {
+                            game.bj_table = 0;
+                        }
+                        game.card_game_poker = false;
+                    }
+                    CasinoStationKind::ThreeCardPoker => game.card_game_poker = true,
                     _ => {}
                 }
                 play_sfx("chip_bet");
@@ -3630,6 +4371,7 @@ fn handle_casino_modal_input(
                     stats.add_tendy_wendies(25);
                     play_sfx("tendy");
                     game.bj_msg = "Cashier handed you +25 TW! Good luck!".to_string();
+                    game.pk_msg = "Cashier handed you +25 TW! Billary's ready when you are.".to_string();
                     game.slot_msg = "Claimed +25 TW! Spin to win!".to_string();
                 } else {
                     game.slot_msg = "Cashier bailout is only needed below 25 TW.".to_string();
@@ -3646,6 +4388,21 @@ fn handle_casino_modal_input(
             CasinoActionBtn::BjStand => blackjack_stand(&mut game),
             CasinoActionBtn::BjDouble => blackjack_double(&mut stats, &mut game),
             CasinoActionBtn::BjSurrender => blackjack_surrender(&mut stats, &mut game),
+            CasinoActionBtn::PkAnte(b) => {
+                if matches!(game.pk_phase, PkPhase::Betting | PkPhase::Settled) {
+                    game.pk_ante = b;
+                    play_sfx("chip_bet");
+                }
+            }
+            CasinoActionBtn::PkPairPlus(b) => {
+                if matches!(game.pk_phase, PkPhase::Betting | PkPhase::Settled) {
+                    game.pk_pair_plus = b;
+                    play_sfx("chip_bet");
+                }
+            }
+            CasinoActionBtn::PkDeal => start_poker_deal(&mut stats, &mut game),
+            CasinoActionBtn::PkPlay => poker_play(&mut stats, &mut game),
+            CasinoActionBtn::PkFold => poker_fold(&mut stats, &mut game),
             CasinoActionBtn::SlotBet(b) => {
                 if !game.slot_spinning {
                     game.slot_bet = b;
@@ -3676,6 +4433,15 @@ fn handle_casino_modal_input(
                 blackjack_double(&mut stats, &mut game);
             } else if keys.just_pressed(KeyCode::KeyR) {
                 blackjack_surrender(&mut stats, &mut game);
+            }
+        }
+        CasinoStationKind::ThreeCardPoker => {
+            if keys.just_pressed(KeyCode::Space) || keys.just_pressed(KeyCode::Enter) {
+                start_poker_deal(&mut stats, &mut game);
+            } else if keys.just_pressed(KeyCode::KeyP) {
+                poker_play(&mut stats, &mut game);
+            } else if keys.just_pressed(KeyCode::KeyX) {
+                poker_fold(&mut stats, &mut game);
             }
         }
         CasinoStationKind::BuffaloSlots | CasinoStationKind::LuckyLadiesSlots => {
@@ -3711,12 +4477,24 @@ fn mk_btn(
     bg: Color,
     font_sz: f32,
 ) {
+    mk_btn_pad(parent, action, label, bg, font_sz, 11.0);
+}
+
+/// `mk_btn` with custom horizontal padding (3 Card Poker packs 12 buttons into one row).
+fn mk_btn_pad(
+    parent: &mut ChildBuilder,
+    action: CasinoActionBtn,
+    label: &str,
+    bg: Color,
+    font_sz: f32,
+    pad_x: f32,
+) {
     parent
         .spawn((
             action,
             Button,
             Node {
-                padding: UiRect::axes(Val::Px(11.0), Val::Px(6.0)),
+                padding: UiRect::axes(Val::Px(pad_x), Val::Px(6.0)),
                 border: UiRect::all(Val::Px(1.5)),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
@@ -3738,10 +4516,10 @@ fn mk_btn(
         });
 }
 
-fn spawn_card_node(parent: &mut ChildBuilder, art: &CasinoArt, is_dealer: bool, idx: usize) {
+fn spawn_card_node(parent: &mut ChildBuilder, art: &CasinoArt, poker: bool, is_dealer: bool, idx: usize) {
     parent
         .spawn((
-            BjCardSlot { is_dealer, idx },
+            BjCardSlot { poker, is_dealer, idx },
             Node {
                 width: Val::Px(42.0),
                 height: Val::Px(56.0),
@@ -3876,6 +4654,7 @@ fn spawn_casino_ui(
                     })
                     .with_children(|tabs| {
                         mk_btn(tabs, CasinoActionBtn::Tab(CasinoStationKind::Blackjack), "BLACKJACK", Color::srgb(0.10, 0.38, 0.22), 12.0);
+                        mk_btn(tabs, CasinoActionBtn::Tab(CasinoStationKind::ThreeCardPoker), "3 CARD POKER", Color::srgb(0.48, 0.08, 0.16), 12.0);
                         mk_btn(tabs, CasinoActionBtn::Tab(CasinoStationKind::BuffaloSlots), "BUFFALO SLOTS", Color::srgb(0.54, 0.28, 0.08), 12.0);
                         mk_btn(tabs, CasinoActionBtn::Tab(CasinoStationKind::LuckyLadiesSlots), "LUCKY LADIES", Color::srgb(0.60, 0.14, 0.42), 12.0);
                         mk_btn(tabs, CasinoActionBtn::Tab(CasinoStationKind::Cashier), "CASHIER", Color::srgb(0.28, 0.24, 0.12), 12.0);
@@ -4013,7 +4792,7 @@ fn spawn_casino_ui(
                             })
                             .with_children(|row| {
                                 for idx in 0..8 {
-                                    spawn_card_node(row, art, true, idx);
+                                    spawn_card_node(row, art, false, true, idx);
                                 }
                             });
                         });
@@ -4038,7 +4817,7 @@ fn spawn_casino_ui(
                             })
                             .with_children(|row| {
                                 for idx in 0..8 {
-                                    spawn_card_node(row, art, false, idx);
+                                    spawn_card_node(row, art, false, false, idx);
                                 }
                             });
                         });
@@ -4060,6 +4839,139 @@ fn spawn_casino_ui(
                         mk_btn(ctrl, CasinoActionBtn::BjStand, "STAND [S]", Color::srgb(0.68, 0.34, 0.14), 11.5);
                         mk_btn(ctrl, CasinoActionBtn::BjDouble, "DOUBLE [D]", Color::srgb(0.56, 0.18, 0.62), 11.5);
                         mk_btn(ctrl, CasinoActionBtn::BjSurrender, "SURRENDER [R]", Color::srgb(0.36, 0.24, 0.28), 11.0);
+                    });
+                });
+
+                // 3 CARD POKER DOCK (Billary's table)
+                dock.spawn((
+                    CasinoPanel::Poker,
+                    Node {
+                        width: Val::Percent(100.0),
+                        flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(6.0),
+                        padding: UiRect::all(Val::Px(9.0)),
+                        border: UiRect::all(Val::Px(1.5)),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.26, 0.04, 0.09, 0.86)),
+                    BorderColor(Color::srgb(0.84, 0.66, 0.24)),
+                    BorderRadius::all(Val::Px(10.0)),
+                ))
+                .with_children(|pk| {
+                    pk.spawn(Node {
+                        width: Val::Percent(100.0),
+                        flex_direction: FlexDirection::Row,
+                        justify_content: JustifyContent::SpaceBetween,
+                        align_items: AlignItems::Center,
+                        flex_wrap: FlexWrap::Wrap,
+                        column_gap: Val::Px(12.0),
+                        row_gap: Val::Px(6.0),
+                        ..default()
+                    })
+                    .with_children(|hands| {
+                        hands
+                            .spawn(Node {
+                                flex_direction: FlexDirection::Row,
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(8.0),
+                                ..default()
+                            })
+                            .with_children(|dl| {
+                                dl.spawn((
+                                    ImageNode::new(art.billary_portrait.clone()),
+                                    Node {
+                                        width: Val::Px(46.0),
+                                        height: Val::Px(46.0),
+                                        border: UiRect::all(Val::Px(2.0)),
+                                        ..default()
+                                    },
+                                    BorderColor(Color::srgb(0.98, 0.78, 0.24)),
+                                ));
+                                dl.spawn(Node {
+                                    flex_direction: FlexDirection::Column,
+                                    row_gap: Val::Px(2.0),
+                                    ..default()
+                                })
+                                .with_children(|col| {
+                                    col.spawn((
+                                        Text::new("DEALER: BILLARY CLINTON"),
+                                        TextFont { font_size: 12.5, ..default() },
+                                        TextColor(Color::srgb(1.0, 0.62, 0.62)),
+                                    ));
+                                    col.spawn((
+                                        CasinoDynamicText::PkDealerHand,
+                                        Text::new("BILLARY: -"),
+                                        TextFont { font_size: 13.0, ..default() },
+                                        TextColor(Color::srgb(0.96, 0.92, 1.0)),
+                                    ));
+                                });
+                                dl.spawn(Node {
+                                    flex_direction: FlexDirection::Row,
+                                    column_gap: Val::Px(4.0),
+                                    ..default()
+                                })
+                                .with_children(|row| {
+                                    for idx in 0..3 {
+                                        spawn_card_node(row, art, true, true, idx);
+                                    }
+                                });
+                            });
+
+                        hands
+                            .spawn(Node {
+                                flex_direction: FlexDirection::Row,
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(8.0),
+                                ..default()
+                            })
+                            .with_children(|pl| {
+                                pl.spawn((
+                                    CasinoDynamicText::PkPlayerHand,
+                                    Text::new("YOUR HAND: -"),
+                                    TextFont { font_size: 13.0, ..default() },
+                                    TextColor(Color::srgb(1.0, 0.88, 0.36)),
+                                ));
+                                pl.spawn(Node {
+                                    flex_direction: FlexDirection::Row,
+                                    column_gap: Val::Px(4.0),
+                                    ..default()
+                                })
+                                .with_children(|row| {
+                                    for idx in 0..3 {
+                                        spawn_card_node(row, art, true, false, idx);
+                                    }
+                                });
+                            });
+                    });
+
+                    // One control row like Blackjack: Ante chips, Pair Plus chips, DEAL / PLAY / FOLD
+                    pk.spawn(Node {
+                        flex_direction: FlexDirection::Row,
+                        flex_wrap: FlexWrap::Wrap,
+                        column_gap: Val::Px(4.0),
+                        row_gap: Val::Px(5.0),
+                        ..default()
+                    })
+                    .with_children(|ctrl| {
+                        for bet in [5_u32, 10, 25, 50, 100] {
+                            mk_btn_pad(ctrl, CasinoActionBtn::PkAnte(bet), &format!("{} TW", bet), Color::srgb(0.24, 0.20, 0.34), 11.0, 8.0);
+                        }
+                        for bet in [0_u32, 5, 10, 25] {
+                            let label = if bet == 0 { "PP OFF".to_string() } else { format!("PP {}", bet) };
+                            mk_btn_pad(ctrl, CasinoActionBtn::PkPairPlus(bet), &label, Color::srgb(0.30, 0.14, 0.30), 11.0, 8.0);
+                        }
+                        // DEAL / PLAY / FOLD stay together on one line, FOLD right of PLAY
+                        ctrl.spawn(Node {
+                            flex_direction: FlexDirection::Row,
+                            flex_wrap: FlexWrap::NoWrap,
+                            column_gap: Val::Px(4.0),
+                            ..default()
+                        })
+                        .with_children(|act| {
+                            mk_btn_pad(act, CasinoActionBtn::PkDeal, "DEAL [SPACE]", Color::srgb(0.16, 0.56, 0.26), 11.5, 8.0);
+                            mk_btn_pad(act, CasinoActionBtn::PkPlay, "PLAY [P]", Color::srgb(0.16, 0.44, 0.72), 11.5, 8.0);
+                            mk_btn_pad(act, CasinoActionBtn::PkFold, "FOLD [X]", Color::srgb(0.36, 0.24, 0.28), 11.5, 8.0);
+                        });
                     });
                 });
 
@@ -4114,6 +5026,10 @@ fn refresh_casino_ui(
         (Without<BjCardSlot>, Without<BjCardBackMask>),
     >,
     mut btn_q: Query<(&CasinoActionBtn, &mut BorderColor)>,
+    mut pk_chip_q: Query<
+        (&CasinoActionBtn, &mut BackgroundColor, &mut Node),
+        (Without<CasinoPanel>, Without<BjCardSlot>, Without<BjCardBackMask>),
+    >,
     mut card_q: Query<
         (&BjCardSlot, &mut Node, &Children),
         (Without<CasinoPanel>, Without<BjCardBackMask>),
@@ -4142,6 +5058,7 @@ fn refresh_casino_ui(
             }
             CasinoDynamicText::StatusMsg => match game.station {
                 CasinoStationKind::Blackjack => game.bj_msg.clone(),
+                CasinoStationKind::ThreeCardPoker => game.pk_msg.clone(),
                 CasinoStationKind::BuffaloSlots | CasinoStationKind::LuckyLadiesSlots => {
                     let shown = game.display_tw.round().max(0.0) as u32;
                     let fs = if game.slot_free_spins > 0 {
@@ -4184,12 +5101,34 @@ fn refresh_casino_ui(
                     )
                 }
             }
+            CasinoDynamicText::PkDealerHand => {
+                if game.pk_dealer.is_empty() {
+                    "BILLARY: -".to_string()
+                } else if game.pk_phase == PkPhase::Decide {
+                    "BILLARY: ? ? ?".to_string()
+                } else {
+                    let (h, _) = eval_three_card(&game.pk_dealer);
+                    let q = if dealer_qualifies(&game.pk_dealer) { "" } else { " (NO QUALIFY)" };
+                    format!("BILLARY: {}{}", h.name(), q)
+                }
+            }
+            CasinoDynamicText::PkPlayerHand => {
+                let play = if game.pk_played { game.pk_ante } else { 0 };
+                let bet = game.pk_ante + game.pk_pair_plus + play;
+                if game.pk_player.is_empty() {
+                    format!("YOUR HAND (BET {} TW)", bet)
+                } else {
+                    let (h, _) = eval_three_card(&game.pk_player);
+                    format!("YOU: {}  |  BET {} TW", h.name(), bet)
+                }
+            }
             CasinoDynamicText::CashierSummary => {
                 format!(
-                    "WALLET BALANCE: {} Tendy Wendies (TW)   |   VIP TIER: {}\n\nEARN MORE TW:\n- Collect Kitchen Tendies (+2 TW each)\n- Collect Cedar Rapids Tendies (+5 TW each)\n- Defeat Lexie (+100 TW jackpot bonus)\n- Win Blackjack (with Lucky Pairs & 5-Card Charlie!) or Slots!\n\nSESSION STATS:\n- Blackjack Hands: {}   |   Slot Spins: {}   |   Total Wagered: {} TW\n- Biggest Win: {} TW   |   Session Net: {} TW",
+                    "WALLET BALANCE: {} Tendy Wendies (TW)   |   VIP TIER: {}\n\nEARN MORE TW:\n- Collect Kitchen Tendies (+2 TW each)\n- Collect Cedar Rapids Tendies (+5 TW each)\n- Defeat Lexie (+100 TW jackpot bonus)\n- Win Blackjack (with Lucky Pairs & 5-Card Charlie!), 3 Card Poker, or Slots!\n\nSESSION STATS:\n- Blackjack Hands: {}   |   Poker Hands: {}   |   Slot Spins: {}   |   Total Wagered: {} TW\n- Biggest Win: {} TW   |   Session Net: {} TW",
                     stats.tendy_wendies,
                     game.vip_tier(),
                     game.bj_hands,
+                    game.pk_hands,
                     game.slot_spins,
                     game.total_wagered,
                     game.biggest_win,
@@ -4210,6 +5149,7 @@ fn refresh_casino_ui(
         let show = match panel {
             CasinoPanel::TopHeader => !is_slots,
             CasinoPanel::Blackjack => game.station == CasinoStationKind::Blackjack,
+            CasinoPanel::Poker => game.station == CasinoStationKind::ThreeCardPoker,
             CasinoPanel::SlotBar => is_slots,
             CasinoPanel::Cashier => game.station == CasinoStationKind::Cashier,
         };
@@ -4224,32 +5164,58 @@ fn refresh_casino_ui(
         let active = match *btn {
             CasinoActionBtn::Tab(k) => k == game.station,
             CasinoActionBtn::BjBet(b) => b == game.bj_bet,
+            CasinoActionBtn::PkAnte(b) => b == game.pk_ante,
+            CasinoActionBtn::PkPairPlus(b) => b == game.pk_pair_plus,
             CasinoActionBtn::SlotBet(b) => b == game.slot_bet,
             CasinoActionBtn::SlotHold(c) => game.slot_held.get(c).copied().unwrap_or(false),
             CasinoActionBtn::SlotMaxBet => game.slot_bet == 50,
             CasinoActionBtn::Stipend => stats.tendy_wendies < 25,
             _ => false,
         };
-        border.0 = if active {
+        border.0 = if active && matches!(*btn, CasinoActionBtn::PkAnte(_) | CasinoActionBtn::PkPairPlus(_)) {
+            Color::srgb(1.0, 0.97, 0.80)
+        } else if active {
             Color::srgb(0.35, 1.0, 0.58)
         } else {
             Color::srgba(1.0, 0.86, 0.34, 0.65)
         };
     }
 
+    // Poker Ante & Pair Plus: the selected chip gets a solid gold fill and a thick border
+    for (btn, mut bg, mut node) in &mut pk_chip_q {
+        let (selected, base) = match *btn {
+            CasinoActionBtn::PkAnte(b) => (b == game.pk_ante, Color::srgb(0.24, 0.20, 0.34)),
+            CasinoActionBtn::PkPairPlus(b) => (b == game.pk_pair_plus, Color::srgb(0.30, 0.14, 0.30)),
+            _ => continue,
+        };
+        let want_bg = if selected { Color::srgb(0.82, 0.56, 0.06) } else { base };
+        if bg.0 != want_bg {
+            bg.0 = want_bg;
+        }
+        let want_border = UiRect::all(Val::Px(if selected { 3.0 } else { 1.5 }));
+        if node.border != want_border {
+            node.border = want_border;
+        }
+    }
+
     // Update Blackjack card nodes
     for (slot, mut node, children) in &mut card_q {
-        let hand = if slot.is_dealer {
-            &game.bj_dealer
-        } else {
-            &game.bj_player
+        let hand = match (slot.poker, slot.is_dealer) {
+            (true, true) => &game.pk_dealer,
+            (true, false) => &game.pk_player,
+            (false, true) => &game.bj_dealer,
+            (false, false) => &game.bj_player,
         };
         let show = slot.idx < hand.len();
         let want = if show { Display::Flex } else { Display::None };
         if node.display != want {
             node.display = want;
         }
-        let hide_hole = slot.is_dealer && slot.idx == 1 && game.bj_phase == BjPhase::PlayerTurn;
+        let hide_hole = if slot.poker {
+            slot.is_dealer && game.pk_phase == PkPhase::Decide
+        } else {
+            slot.is_dealer && slot.idx == 1 && game.bj_phase == BjPhase::PlayerTurn
+        };
         if let Some(c) = hand.get(slot.idx).copied() {
             for &ch in children.iter() {
                 if let Ok((mut txt, mut col)) = card_rank_q.get_mut(ch) {
@@ -4278,18 +5244,27 @@ fn refresh_casino_ui(
 // Live 3D Casino FX: Chillary Dealers, Mechanical Slot Drums & Levers, 3D Cards, Chips & Coins
 // =================================================================================================
 
-/// Blackjack table placements (offset from `CASINO_LEVEL_ORIGIN`, yaw). Chillary deals at all three!
+/// Card table placements (offset from `CASINO_LEVEL_ORIGIN`, yaw). Chillary deals Blackjack at the
+/// center & right tables; the left table (`POKER_TABLE`) is Billary's 3 Card Poker table.
 const BJ_TABLES: [(Vec3, f32); 3] = [
     (Vec3::new(0.0, 0.0, -0.8), 0.0),
     (Vec3::new(-6.6, 0.0, -5.0), 0.34),
     (Vec3::new(6.6, 0.0, -5.0), -0.34),
 ];
+/// Index in `BJ_TABLES` of the 3 Card Poker table (left of the entrance).
+const POKER_TABLE: usize = 1;
 const SLOT_CABS: usize = 8;
+/// The Lucky Ladies cabinet re-skinned as "Sydney's Sweeney Slot" (same reels & payouts),
+/// second from the entrance on the east wall, with a neon sign on the wall behind it.
+const SYDNEY_CAB: usize = 6;
 const CARD_FLIGHT_SECS: f32 = 0.38;
 /// Table-local anchors (table faces +Z toward the player; Chillary stands at -Z).
 const BJ_SHOE_LOCAL: Vec3 = Vec3::new(-1.2, 1.46, -1.0);
 const BJ_TRAY_LOCAL: Vec3 = Vec3::new(1.2, 1.42, -1.0);
 const BJ_CHIP_LOCAL: Vec3 = Vec3::new(0.0, 1.36, 0.9);
+/// 3 Card Poker betting spots (table-local x, z): Pair Plus, Ante, Play, right of the player's cards.
+/// Painted into the felt by `paint_poker_felt` and marked by `PokerBetMarker` when active.
+const POKER_SPOTS: [Vec2; 3] = [Vec2::new(0.15, -0.2), Vec2::new(0.15, 0.025), Vec2::new(0.15, 0.25)];
 
 /// Fixed 12-symbol reel strips per column, preserving weighted jackpot rarity.
 const BUFFALO_STRIPS: [[usize; 12]; 3] = [
@@ -4335,6 +5310,9 @@ fn select_slot_cab(game: &mut CasinoGameState, cab: usize) {
     game.slot_anticipation = false;
     game.slot_win_lines.clear();
     game.slot_last_win = 0;
+    if cab == SYDNEY_CAB {
+        game.slot_msg = "SYDNEY'S SWEENEY SLOT! Pick your TW bet and PULL LEVER [SPACE]!".to_string();
+    }
 }
 
 /// Offset and facing yaw of slot cabinet `i` (0..4 west Buffalo, 4..8 east Lucky Ladies).
@@ -4350,6 +5328,15 @@ fn slot_cab_pose(i: usize) -> (Vec3, f32) {
 fn bj_table_pose(i: usize) -> (Vec3, Quat) {
     let (p, yaw) = BJ_TABLES[i.min(BJ_TABLES.len() - 1)];
     (CASINO_LEVEL_ORIGIN + p, Quat::from_rotation_y(yaw))
+}
+
+/// Table-local resting spot of a dealt card. 3 Card Poker shifts the player's cards left so the
+/// Pair Plus / Ante / Play spots stay visible to their right.
+fn card_local(poker: bool, is_dealer: bool, idx: usize) -> Vec3 {
+    if poker && !is_dealer {
+        return Vec3::new(-0.90 + idx as f32 * 0.32, 1.372 + idx as f32 * 0.002, 0.025);
+    }
+    bj_card_local(is_dealer, idx)
 }
 
 fn bj_card_local(is_dealer: bool, idx: usize) -> Vec3 {
@@ -4451,6 +5438,84 @@ struct Casino3dChip {
     sweep: Option<(f32, Vec3)>,
 }
 
+/// Right-side Pair Plus pay table, shown only while seated at 3 Card Poker.
+#[derive(Component)]
+struct PokerPayoutBox;
+
+/// A line of the Pair Plus pay table; lit gold when the player's current hand matches.
+#[derive(Component)]
+struct PokerPayRow(PkHand);
+
+/// Shows the Pair Plus pay table while playing 3 Card Poker, matched to the width of the HUD
+/// score card and placed just under the ONLINE box (or where it would be when offline).
+#[allow(clippy::type_complexity)]
+fn update_poker_payout_box(
+    stats: Res<PlayerStats>,
+    game: Res<CasinoGameState>,
+    mut box_q: Query<&mut Node, With<PokerPayoutBox>>,
+    score_q: Query<&ComputedNode, With<crate::ui::HudScoreBox>>,
+    online_text_q: Query<&Parent, With<crate::net::NetPlayersText>>,
+    online_q: Query<(&Node, &ComputedNode, &ViewVisibility), Without<PokerPayoutBox>>,
+    mut row_q: Query<(&PokerPayRow, &mut TextColor)>,
+) {
+    let Ok(mut node) = box_q.get_single_mut() else {
+        return;
+    };
+    let show = stats.casino_open && game.station == CasinoStationKind::ThreeCardPoker;
+    let want = if show { Display::Flex } else { Display::None };
+    if node.display != want {
+        node.display = want;
+    }
+    if !show {
+        return;
+    }
+    if let Ok(score) = score_q.get_single() {
+        let w = score.size().x * score.inverse_scale_factor();
+        if w > 1.0 && node.width != Val::Px(w) {
+            node.width = Val::Px(w);
+        }
+    }
+    let mut top = 96.0;
+    if let Some((on_node, on_size, on_vis)) = online_text_q
+        .iter()
+        .next()
+        .and_then(|p| online_q.get(p.get()).ok())
+    {
+        if on_vis.get() {
+            if let Val::Px(t) = on_node.top {
+                top = t + on_size.size().y * on_size.inverse_scale_factor() + 6.0;
+            }
+        }
+    }
+    if node.top != Val::Px(top) {
+        node.top = Val::Px(top);
+    }
+    let current = if game.pk_player.is_empty() {
+        None
+    } else {
+        Some(eval_three_card(&game.pk_player).0)
+    };
+    for (row, mut col) in &mut row_q {
+        let want = if Some(row.0) == current {
+            Color::srgb(0.40, 1.0, 0.55)
+        } else {
+            Color::WHITE
+        };
+        if col.0 != want {
+            col.0 = want;
+        }
+    }
+}
+
+/// Glowing ring + chip stack on a 3 Card Poker betting spot (0 Pair Plus, 1 Ante, 2 Play),
+/// shown while that bet is active.
+#[derive(Component)]
+struct PokerBetMarker {
+    spot: usize,
+    /// `true` = the chip stack (only while a hand is on the felt), `false` = the glowing ring.
+    chips: bool,
+}
+
 #[derive(Component)]
 struct CasinoCoin {
     vel: Vec3,
@@ -4474,6 +5539,8 @@ struct CasinoFxAssets {
 struct Casino3dSync {
     bj_hands: u32,
     bj_table: usize,
+    /// Cards on the felt belong to 3 Card Poker (true) or Blackjack (false).
+    poker: bool,
     pn: usize,
     dn: usize,
     chips: usize,
@@ -4520,7 +5587,7 @@ fn update_chillary_dealers(
     let t = time.elapsed_secs();
     for (p, mut tf) in &mut q {
         let ph = p.table_idx as f32 * 1.7;
-        let pulse = if p.table_idx == game.bj_table { sync.deal_pulse } else { 0.0 };
+        let pulse = if p.table_idx == game.active_card_table() { sync.deal_pulse } else { 0.0 };
         match p.kind {
             ChillaryDealerLimb::BodyRoot => {
                 tf.rotation = Quat::from_rotation_y((t * 0.9 + ph).sin() * 0.05);
@@ -4767,6 +5834,7 @@ fn spawn_bj_card(
     idx: usize,
     card: Card,
     delay: f32,
+    face_down: bool,
 ) {
     let (tpos, trot) = bj_table_pose(table);
     let tyaw = BJ_TABLES[table.min(BJ_TABLES.len() - 1)].1;
@@ -4786,9 +5854,9 @@ fn spawn_bj_card(
         perceptual_roughness: 0.55,
         ..default()
     });
-    let hole = is_dealer && idx == 1;
+    let hole = face_down;
     let from = tpos + trot * BJ_SHOE_LOCAL;
-    let to = tpos + trot * bj_card_local(is_dealer, idx);
+    let to = tpos + trot * card_local(table == POKER_TABLE, is_dealer, idx);
     commands
         .spawn((
             LevelEntity,
@@ -4898,8 +5966,17 @@ fn update_casino_3d_blackjack(
     sync.deal_pulse = (sync.deal_pulse - dt * 3.0).max(0.0);
     sync.win_flash = (sync.win_flash - dt).max(0.0);
 
+    // Which card game owns the felt: Billary's 3 Card Poker table or the last Blackjack table
+    let poker = game.card_game_poker;
+    let table = game.active_card_table();
+    let (hands, player, dealer) = if poker {
+        (game.pk_hands, &game.pk_player, &game.pk_dealer)
+    } else {
+        (game.bj_hands, &game.bj_player, &game.bj_dealer)
+    };
+
     // New hand or switched table: clear previous cards into the discard tray & clear chips
-    if game.bj_hands != sync.bj_hands || game.bj_table != sync.bj_table {
+    if hands != sync.bj_hands || table != sync.bj_table || poker != sync.poker {
         for (_, mut c, tf, mut vis) in &mut card_q {
             *vis = Visibility::Visible;
             if c.discard.is_none() {
@@ -4912,24 +5989,43 @@ fn update_casino_3d_blackjack(
         sync.pn = 0;
         sync.dn = 0;
         sync.chips = 0;
-        sync.bj_hands = game.bj_hands;
-        sync.bj_table = game.bj_table;
-        sync.chips_pending = game.bj_hands > 0 && !game.bj_player.is_empty();
+        sync.bj_hands = hands;
+        sync.bj_table = table;
+        sync.poker = poker;
+        sync.chips_pending = hands > 0 && !player.is_empty();
     }
 
-    // Launch newly drawn cards from the shoe (alternating player, dealer, player, dealer)
-    let plen = game.bj_player.len();
-    let dlen = game.bj_dealer.len();
+    // Hand cleared from the felt (3 Card Poker after a settled hand): discard what's on the table
+    if player.is_empty() && dealer.is_empty() && (sync.pn > 0 || sync.dn > 0) {
+        for (_, mut c, tf, mut vis) in &mut card_q {
+            *vis = Visibility::Visible;
+            if c.discard.is_none() {
+                c.discard = Some((0.0, tf.translation));
+            }
+        }
+        for (e, _, _) in &chip_q {
+            commands.entity(e).despawn_recursive();
+        }
+        sync.pn = 0;
+        sync.dn = 0;
+        sync.chips = 0;
+    }
+
+    // Launch newly drawn cards from the shoe (alternating player, dealer, player, dealer).
+    // Blackjack hides the dealer's hole card; poker deals all of Billary's cards face down.
+    let plen = player.len();
+    let dlen = dealer.len();
     let (mut pn, mut dn) = (sync.pn, sync.dn);
     let mut stagger = 0.0_f32;
     for i in 0..plen.max(dlen) {
         if i >= pn && i < plen {
-            spawn_bj_card(&mut commands, &fx, &art, &mut materials, game.bj_table, false, i, game.bj_player[i], stagger);
+            spawn_bj_card(&mut commands, &fx, &art, &mut materials, table, false, i, player[i], stagger, false);
             stagger += 0.17;
             pn = i + 1;
         }
         if i >= dn && i < dlen {
-            spawn_bj_card(&mut commands, &fx, &art, &mut materials, game.bj_table, true, i, game.bj_dealer[i], stagger);
+            let face_down = if poker { game.pk_phase == PkPhase::Decide } else { i == 1 };
+            spawn_bj_card(&mut commands, &fx, &art, &mut materials, table, true, i, dealer[i], stagger, face_down);
             stagger += 0.17;
             dn = i + 1;
         }
@@ -4937,22 +6033,35 @@ fn update_casino_3d_blackjack(
     sync.pn = pn;
     sync.dn = dn;
 
-    // Bet chips arc onto the felt betting circle
-    if sync.chips_pending {
+    // Bet chips arc onto the felt betting circle (more when doubling down or pressing PLAY)
+    let stake = if poker {
+        game.pk_ante + game.pk_pair_plus + if game.pk_played { game.pk_ante } else { 0 }
+    } else {
+        game.bj_bet
+    };
+    let growing = if poker {
+        game.pk_played && game.pk_phase == PkPhase::Reveal
+    } else {
+        game.bj_doubled
+    };
+    if poker {
+        // 3 Card Poker shows its bets as chip stacks on the Pair Plus / Ante / Play spots
         sync.chips_pending = false;
-        let n = chips_for(game.bj_bet);
-        spawn_chips(&mut commands, &fx, game.bj_table, 0, n);
+    } else if sync.chips_pending {
+        sync.chips_pending = false;
+        let n = chips_for(stake);
+        spawn_chips(&mut commands, &fx, table, 0, n);
         sync.chips = n;
-    } else if game.bj_hands > 0 && game.bj_doubled {
-        let want = chips_for(game.bj_bet);
+    } else if hands > 0 && growing {
+        let want = chips_for(stake);
         if want > sync.chips {
-            spawn_chips(&mut commands, &fx, game.bj_table, sync.chips, want);
+            spawn_chips(&mut commands, &fx, table, sync.chips, want);
             sync.chips = want;
         }
     }
 
     // Animate 3D playing cards
-    let (tpos, trot) = bj_table_pose(game.bj_table);
+    let (tpos, trot) = bj_table_pose(table);
     for (e, mut c, mut tf, mut vis) in &mut card_q {
         if let Some((dt_t, from)) = c.discard {
             let t2 = dt_t + dt;
@@ -4987,7 +6096,11 @@ fn update_casino_3d_blackjack(
         let mut pos = c.from.lerp(c.to, eased);
         pos.y += (PI * u).sin() * 0.24;
 
-        let want_down = c.is_dealer && c.idx == 1 && game.bj_phase == BjPhase::PlayerTurn;
+        let want_down = if poker {
+            c.is_dealer && game.pk_phase == PkPhase::Decide
+        } else {
+            c.is_dealer && c.idx == 1 && game.bj_phase == BjPhase::PlayerTurn
+        };
         if want_down {
             c.flip_sfx = false;
             c.flip = (c.flip + dt / 0.38).min(1.0);
@@ -5034,7 +6147,7 @@ fn update_casino_3d_blackjack(
         sync.seq_seen = game.payout_seq;
         if stats.casino_open {
             match game.station {
-                CasinoStationKind::Blackjack => {
+                CasinoStationKind::Blackjack | CasinoStationKind::ThreeCardPoker => {
                     if game.last_payout > game.last_wager {
                         spawn_coin_burst(
                             &mut commands,
@@ -5071,6 +6184,31 @@ fn update_casino_3d_blackjack(
                 }
                 _ => {}
             }
+        }
+    }
+}
+
+fn update_poker_bet_markers(
+    time: Res<Time<Real>>,
+    stats: Res<PlayerStats>,
+    game: Res<CasinoGameState>,
+    mut q: Query<(&PokerBetMarker, &mut Visibility, &mut Transform)>,
+) {
+    let at_table = stats.casino_open && game.station == CasinoStationKind::ThreeCardPoker;
+    // Cards are on the felt from DEAL until the table is cleared after the result
+    let in_hand = !game.pk_player.is_empty();
+    let pulse = 1.0 + 0.06 * (time.elapsed_secs() * 5.0).sin();
+    for (m, mut vis, mut tf) in &mut q {
+        let selected = match m.spot {
+            0 => game.pk_pair_plus > 0,
+            1 => true,
+            _ => game.pk_played && in_hand,
+        };
+        // Ring marks the selected/active bets; chips only sit on the felt during a hand
+        let show = selected && if m.chips { in_hand } else { at_table || in_hand };
+        *vis = if show { Visibility::Inherited } else { Visibility::Hidden };
+        if !m.chips {
+            tf.scale = Vec3::splat(pulse);
         }
     }
 }
@@ -5366,9 +6504,20 @@ fn update_casino_station_camera(
         && !game.slot_stopped_cols[2];
 
     let (pos, look, want_fov) = match game.station {
-        CasinoStationKind::Blackjack => {
-            let (tp, tr) = bj_table_pose(game.bj_table);
-            let (local_pos, local_look, fov) = match game.bj_phase {
+        CasinoStationKind::Blackjack | CasinoStationKind::ThreeCardPoker => {
+            let (tp, tr) = bj_table_pose(game.active_card_table());
+            // Poker phases map onto the same four Blackjack camera shots
+            let phase = if game.station == CasinoStationKind::ThreeCardPoker {
+                match game.pk_phase {
+                    PkPhase::Betting => BjPhase::Betting,
+                    PkPhase::Decide => BjPhase::PlayerTurn,
+                    PkPhase::Reveal => BjPhase::DealerTurn,
+                    PkPhase::Settled => BjPhase::Settled,
+                }
+            } else {
+                game.bj_phase
+            };
+            let (local_pos, local_look, fov) = match phase {
                 BjPhase::Betting => (
                     // Elevated table-establishing shot framing the green felt, chips & Chillary
                     Vec3::new((t * 0.7).sin() * 0.08, 2.75, 2.70),
