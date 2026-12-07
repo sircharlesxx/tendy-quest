@@ -30,7 +30,50 @@ Multiplayer is **enabled by default on boot** across the whole adventure (whenev
    - **Pause Menu (`Esc` / `H` / `Start` / `HELP`):** `FREE ROAM: ONLINE (P2P)` / `FREE ROAM: SOLO` button toggles P2P connectivity immediately and restores Stan when returning to Solo.
    - **Collapsible Top-Center Badge (`#mp-pill`):** Shows live role (`PICKING` while choosing), squad count, and average RTT (`ONLINE: NATE (3/5 | 34ms)` or `SOLO (OFFLINE)`), plus `#mp-panel` with `PICKING` / `P<slot> PICKING` badges, **Change character**, transport switchers (`Distributed P2P`, `Browser tabs`, or `Invite code`), and the stamped **Build** SHA (`window.TQ_BUILD_ID`).
 
-## 2. Constraints & Design Choices
+## 2. Verizon 5G / Android Cellular WebRTC Deep Dive (Issue #26)
+
+### What We Discovered on Real Verizon 5G Hardware
+
+Testing via USB ADB (`logcat -b radio`, `dumpsys connectivity`, `TelephonyDebugService`, and Chrome DevTools Protocol) on a **Pixel 11 Pro** running Android 17 on **Verizon (`311480`)** revealed how Verizon's cellular data stack interacts with aggressive browser WebRTC meshes:
+
+1. **Verizon's Dual-Stack + Multi-PDN Architecture (`VZWINTERNET` + `IMS`):**
+   - Verizon assigns the default internet bearer (`VZWINTERNET`, `wwan1`/`wwan3`, `QCI 8`, `MTU 1428`) **both** a Carrier-Grade NAT IPv4 `/32` (`100.64.0.0/10`) and a public IPv6 `/64` (`2600:1014:...`), while keeping a separate IPv6-only `IMS` bearer (`wwan2`, `2600:1000:101e:...`, `QCI 5`) active for VoLTE/VoNR signaling.
+   - In 5G Non-Standalone (`NR_NSA` / `NR_ADVANCED` anchored on `EUTRAN` LTE), Chrome's ICE agent enumerates **every** local interface address — IPv4 CGNAT, `VZWINTERNET` IPv6, and `IMS` IPv6 — for both UDP and TCP candidates, and probes every configured STUN server across those interfaces.
+2. **Why the Pre-Fix Build Caused Carrier-Initiated PDN Teardowns:**
+   - Immediately on load (and on every tab foreground resume), the original code created **3 parallel `RTCPeerConnection`s**, each configured with **all 3 STUN servers** (`stun.l.google.com:19302`, `stun1.l.google.com:19302`, `stun.cloudflare.com:3478`), an audio transceiver, and 2 DataChannels — generating **27+ simultaneous UDP/TCP ICE candidates** and parallel dual-stack STUN bindings in ~250 ms — while opening **4 concurrent WSS relays** and immediately transmitting an **8,157-byte 3-SDP `announce`** payload (fragmented across Verizon's `1428`-byte MTU).
+   - Within **~600–890 ms**, Verizon's network/modem tore down the entire `VZWINTERNET` PDN from the network side (`mInvokedDataDeactivation=false`):
+     ```text
+     RECV MSGID=420b [DATA_MD_DEACT_CALL_IND]
+     [RmmDcUtility] ESM CAUSE: 0x140D24
+     DataCallResponse: { cause=REGULAR_DEACTIVATION(0x24) ifname=wwan3 ... }
+     DisconnectedState: Data network disconnected. mEverConnected=true
+     ```
+   - That 3GPP ESM Cause `#36` (`REGULAR_DEACTIVATION(0x24)`) dropped the phone's `5G` icon completely for ~3 seconds while Android executed a fresh `setupDataCall` (`VZWINTERNET`) and received a new CGNAT IP + IPv6 prefix on an alternating interface (`wwan3` ↔ `wwan1`).
+3. **Why It Flapped Continuously (The Reconnect Death Spiral):**
+   - Every PDN teardown — as well as routine 5G NSA radio shifts (`NR_ADVANCED` ↔ `LTE_CA`) that only change `effectiveType`/`downlink`/`rtt` — fired Chrome's `navigator.connection` `change` event.
+   - The original listener responded after just **350 ms** by tearing down all sockets/PCs and immediately spawning **another** burst of 3 parallel PCs × 3 STUN servers + 8 KB announces, triggering another `REGULAR_DEACTIVATION(0x24)` ~10 seconds later in an endless loop.
+
+### How We Fixed It (`rust/index.html`)
+
+| Mitigation | What Changed | Why It Keeps Verizon 5G Stable |
+|---|---|---|
+| **Auto Cellular-Safe Profile** | `isAndroidCellularConstrained()` activates on any `cellular`/`saveData` link and defaults Android devices to safe mode unless `nc.type` is explicitly `"wifi"` or `"ethernet"` (`?mp_safe=1\|0` override). | Handles Android Chrome builds that report `nc.type === "unknown"` on 5G. |
+| **Demand-Driven WebRTC (`0` Idle PCs)** | While alone in a shard (`offerPoolTarget() === 0`), **zero** `RTCPeerConnection`s are created and **zero** STUN packets are sent; relays carry only tiny presence announces (`numwant: 5`, no SDP offers) until another peer (or swarm count `> 1`) is detected. | Completely eliminates idle STUN/ICE/8 KB SDP traffic on boot and while exploring solo. |
+| **Sequential 1-PC / 1-STUN Gathering** | When a peer is present, `activeGentleGather` enforces at most **1** in-flight ICE gather at a time using **1** STUN server (`stun:stun.l.google.com:19302`, with automatic round-robin failover to Cloudflare/Google backup if no `srflx` arrives), `iceCandidatePoolSize: 0`, `>= 500 ms` allocation spacing, and a cap of `4` PCs per `30 s`. Unused pending offer PCs close immediately on `ev.onopen`. | Replaces the 3×3 parallel STUN/ICE burst with a single, paced negotiation. |
+| **2-Relay Cap** | Limits Android 5G signaling to **2** active WSS sockets (`openwebtorrent` + `emqx` MQTT with `45 s` keepalive), keeping extra trackers (`webtorrent.dev`, `files.fm:7073`) as standby failover only. | Cuts concurrent TLS/WSS churn in half during radio handoffs. |
+| **`nc.type`-Only Handoff Filtering** | Ignores `effectiveType`, `downlink`, and `rtt` jitter on `navigator.connection` `change`; only resets signaling on true transport switches (`wifi` ↔ `cellular`) or `offline` → `online` transitions. | Prevents normal 5G NR ↔ LTE modulation shifts from resetting active sessions. |
+| **Flap Backoff & 20 s Circuit Breaker** | Escalates reconnect delays (`1.2 s → 3 s → 7 s → 12 s`) and pauses WebRTC allocation for `20 s` if `>= 4` flaps occur within `60 s` (`"5G signal settling (cooling down WebRTC)..."`). | Breaks any carrier-flap feedback loop instead of amplifying it. |
+| **Per-Peer Failure Backoff** | Backs off failed direct P2P attempts per peer (`5 s → 60 s`) so symmetric-CGNAT peers stop retrying dead direct paths and ride the existing 1-hop mesh bridge cleanly. | Prevents repeated STUN/ICE retries against unreachable carrier NATs. |
+
+### Real-Device Verification (Pixel 11 Pro on Live Verizon 5G)
+
+| Scenario (Same Verizon 5G Session) | Build | Result | `VZWINTERNET` Drops (`REGULAR_DEACTIVATION`) |
+|---|---|---|---|
+| Live P2P WebRTC (Pixel 5G ↔ Desktop Chrome, 30 s total, 18 s active DataChannel + voice) | Patched (`a537880` / `c63d719`) | Paired in 12 s, stayed connected cleanly (`netId=222`) | **0** |
+| Production room `MAIN` idle/searching (15 s) | Patched (`a537880` / `c63d719`) | `trackersUp: 2`, `pcCreatedCount: 0`, `netId=222` | **0** |
+| Live GitHub Pages load (12 s) | Pre-fix (`6c570b8`) | Flapped twice (`netId 222 → ? → 223 → ? → 224`) | **2** |
+
+## 3. Constraints & Design Choices
 
 | Constraint | Decision |
 |---|---|
@@ -38,7 +81,7 @@ Multiplayer is **enabled by default on boot** across the whole adventure (whenev
 | Single-threaded WASM + frame-rate dependent physics | State replication (~15 Hz over unordered `st` channel + reliable `ev` channel for events/meta/sync chunks) owns local movement cleanly with 120 ms sender-clock interpolation and 250 ms bounded extrapolation in `net.rs`. |
 | Sandbox safety & low overhead | Zero remote collision/physics, remote avatars reuse character rigs without story/cutscene markers (`TjAnkleCast`, `TjLegPivot`), and no free-form text chat exists (Craft World `[Y]` save sync uses strictly validated structured JSON + `TQCW1\|...` coordinates). |
 
-## 3. Wire Protocol (`rust/index.html` <-> `rust/src/net.rs`)
+## 4. Wire Protocol (`rust/index.html` <-> `rust/src/net.rs`)
 
 Binary packets are little-endian, versioned, and max 64 bytes per message (plus reliable UTF-8 text chunks for `TQCS1` Craft World save syncing). Every binary message begins with a 12-byte header:
 
@@ -61,14 +104,14 @@ Fixed payload lengths by binary message type (anything mismatched is dropped unr
 
 `window.tendyNet.drain()` returns a `Float64Array` with `HEADER_W = 7` header floats (`[now_ms, peers, n, local_char, flags_mask, avg_rtt_ms, shard_idx]`, where `flags_mask` encodes `bit 0 = online`, `bit 1 = transport active`, `bit 2 = is_anchor`, `bit 3 = char_select_open`) followed by `n` records of width `REC_W = 20` (`[..., char_id]`). `T_STATE` packets are withheld until `charLocked == true`.
 
-## 4. Safety & Privacy
+## 5. Safety & Privacy
 
 - **Untrusted Input Hardening:** Non-`ArrayBuffer` binary payloads (other than strictly prefixed/validated `TQCS1|` chunk frames), unknown versions/lengths, NaNs, out-of-bounds coordinates (`|x|,|z| > 136`, `y` outside `-3..61`), invalid character/mode enums, and bursts above the per-sender token bucket (`35 msg/s`, burst `40`) are dropped before allocating slots. `net.rs` clamps again on decode.
 - **Spoofing Prevention:** Direct WebRTC links bind `conn.boundId` on the first packet and reject mismatched `senderId`s; `VER_BRIDGED` packets are ignored if an open direct connection exists to that peer and cannot trigger re-forwarding.
 - **No Free Text:** No typed usernames or text chat messages are transmitted; players appear solely as `STAN`, `NATE`, `GLENN`, `TJ`, or `DEREK` (plus `P6` overflow tint in local `?mp=tabs` tests).
 - **IP Address Visibility:** Direct browser-to-browser WebRTC exposes peers' public/LAN IP addresses to squadmates in the same shard. Players who want single-player or strict privacy can switch to **Solo** in the Pause Menu, toggle via `#mp-pill`, or launch with `?mp=off`.
 
-## 5. URL Parameters & Local Testing
+## 6. URL Parameters & Local Testing
 
 | URL Query | Effect |
 |---|---|
@@ -81,7 +124,7 @@ Fixed payload lengths by binary message type (anything mismatched is dropped unr
 | `&mp_trackers=wss://...` | Overrides default public WebTorrent WebSocket tracker list (comma-separated). |
 | `&mp_safe=1` / `&mp_safe=0` | Forces on (`1`) or bypasses (`0`) the Android 5G / cellular-safe WebRTC profile (auto-enabled on cellular or non-Wi-Fi Android). |
 
-## 6. Files Touched
+## 7. Files Touched
 
 - `rust/index.html`: `<head>` build-ID updater (`./version.json`, Service Worker / `CacheStorage` wipe, `window.tqClearCacheAndReload`, Start-Menu-safe `isActiveFreeRoamScene` guard), `window.tendyNet` multi-tracker + MQTT WSS mesh transport, native P2P voice chat, `TQCS1` Craft World save-sync chunking, single-flight offer pool & rotation, glare/duplicate-offer/shard-overflow guards, RTT probing/anchor/bridging, `#mp-char-select`, and collapsible `#mp-panel`.
 - `rust/src/audio.rs`: `net_*` and `craft_sync` WASM/native bridge functions.
