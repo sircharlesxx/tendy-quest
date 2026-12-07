@@ -741,6 +741,7 @@ fn start_spiral_intro(
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn update_spiral_intro(
     time: Res<Time>,
+    mut stats: ResMut<crate::state::PlayerStats>,
     mut spiral: ResMut<SpiralIntroState>,
     canvas: Option<Res<SpiralCanvas>>,
     mut images: ResMut<Assets<Image>>,
@@ -758,6 +759,8 @@ fn update_spiral_intro(
     let t = spiral.t;
 
     if crate::skip::skipping() {
+        // The sage greets the crew at the bottom of the stairs (`casino_intro.rs`)
+        stats.casino_intro_pending = true;
         next_state.set(GameState::CasinoPlay);
         return;
     }
@@ -815,7 +818,9 @@ fn update_spiral_intro(
             bg.0 = Color::srgba(0.0, 0.0, 0.0, (f / FADE_SECS).clamp(0.0, 1.0));
         }
         if f >= FADE_SECS {
-            next_state.set(GameState::CasinoPlay);
+            // The sage greets the crew at the bottom of the stairs (`casino_intro.rs`)
+        stats.casino_intro_pending = true;
+        next_state.set(GameState::CasinoPlay);
         }
     }
 }

@@ -60,6 +60,13 @@ pub struct Equipment {
 #[derive(Event, Clone)]
 pub struct DiscoverItem(pub String);
 
+impl Equipment {
+    /// Whether the item with this id has been discovered (or is pending discovery this frame).
+    pub fn has_discovered(&self, id: &str) -> bool {
+        self.discovered.contains(id) || self.pending.iter().any(|p| p == id)
+    }
+}
+
 /// What's stored in the browser.
 #[derive(Serialize, Deserialize, Default)]
 struct SavedInventory {

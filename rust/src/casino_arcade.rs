@@ -27,6 +27,7 @@ impl Plugin for CasinoArcadePlugin {
                 Update,
                 (
                     update_arcade_proximity.run_if(sim_running),
+                    update_jazz_tip_menu,
                     handle_arcade_input.run_if(sim_running),
                     step_coin_pusher_physics.run_if(sim_running),
                     step_claw_machine.run_if(sim_running),
@@ -47,24 +48,6 @@ fn sim_running(help: Res<HelpPause>) -> bool {
     !help.open
 }
 
-pub const COASTER_RIDE_COST: u32 = 100_000;
-
-pub fn coaster_ride_cost(online_players: u32) -> u32 {
-    COASTER_RIDE_COST.saturating_mul(online_players.max(1))
-}
-
-fn format_tw_commas(n: u32) -> String {
-    let s = n.to_string();
-    let mut out = String::with_capacity(s.len() + s.len() / 3);
-    for (i, ch) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
-            out.push(',');
-        }
-        out.push(ch);
-    }
-    out
-}
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ArcadeKind {
     CoinPusher,
@@ -82,8 +65,8 @@ impl ArcadeKind {
             Self::ClawMachine => "TENDY CLAW MACHINE (5 TW) [F/E]",
             Self::Plinko => "PLINKO TOWER (5 TW) [F/E]",
             Self::Skeeball => "SKEEBALL ALLEY (5 TW / 3 BALLS) [F/E]",
-            Self::JazzBand => "TIP JAZZ BAND (5 TW) - TRUMPET SOLO! [F/E]",
-            Self::RollerCoaster => "RIDE STARGATE COASTER (100,000 TW!) [F/E]",
+            Self::JazzBand => "TIP THE JAZZ BAND - PICK A SOLO [F/E]",
+            Self::RollerCoaster => "RIDE THE STARGATE COASTER [F/E]",
         }
     }
 
@@ -207,6 +190,47 @@ struct ArcadeStationRing(ArcadeKind);
 
 #[derive(Component)]
 struct ArcadePromptUi;
+
+/// Jazz band tip tiers: (TW, button label, sound effect in index.html, solo length in seconds).
+/// Each tier plays a different trumpet solo; keep the lengths in sync with the phrases there.
+const JAZZ_TIPS: [(u32, &str, &str, f32); 7] = [
+    (5, "BEBOP BLUES", "jazz_solo", 8.3),
+    (10, "THE SAINTS", "jazz_solo_saints", 12.6),
+    (15, "PUTTIN' ON THE RITZ", "jazz_solo_ritz", 8.4),
+    (20, "THE ENTERTAINER", "jazz_solo_entertainer", 10.2),
+    (25, "MAMBO", "jazz_solo_mambo", 7.2),
+    (30, "GEORGIA ON MY MIND", "jazz_solo_georgia", 13.5),
+    (35, "A BOOGIE-WOOGIE MESS AROUND", "jazz_solo_boogie", 8.5),
+];
+
+/// Root of the paused jazz band tip menu (`PlayerStats::jazz_tip_open`).
+#[derive(Component)]
+struct JazzTipMenu;
+
+/// A tip button in the menu; the value is an index into `JAZZ_TIPS`.
+#[derive(Component)]
+struct JazzTipBtn(usize);
+
+/// The menu's CANCEL button.
+#[derive(Component)]
+struct JazzTipCancel;
+
+/// Pays `JAZZ_TIPS[tier]` and starts that solo.
+fn tip_jazz_band(stats: &mut PlayerStats, arcade: &mut ArcadeState, tier: usize) {
+    let (tw, song, sfx, secs) = JAZZ_TIPS[tier.min(JAZZ_TIPS.len() - 1)];
+    if stats.spend_tendy_wendies(tw) {
+        arcade.jazz_solo_timer = secs + 0.3;
+        play_sfx(sfx);
+        stats.hint_text = format!("JAZZ SOLO! You tipped the band {} TW - the trumpet player plays {}!", tw, song);
+    } else {
+        play_sfx("hit");
+        stats.hint_text = format!(
+            "Need {} TW to tip for {}! (Cashier gives +25 TW below 25 TW)",
+            tw, song
+        );
+    }
+    stats.hint_bump = stats.hint_bump.wrapping_add(1);
+}
 
 #[derive(Component)]
 struct ArcadePromptButton;
@@ -1738,6 +1762,172 @@ fn spawn_casino_arcade_machines(
     }
 }
 
+/// Opens the jazz band tip menu: pauses the game, frees the cursor and shows one button per tip.
+fn open_jazz_tip_menu(
+    commands: &mut Commands,
+    stats: &mut PlayerStats,
+    virtual_time: &mut Time<Virtual>,
+    window_q: &mut Query<&mut Window, With<bevy::window::PrimaryWindow>>,
+) {
+    stats.jazz_tip_open = true;
+    if !virtual_time.is_paused() {
+        virtual_time.pause();
+    }
+    // Report "not playing" before freeing the pointer so the page doesn't read our own unlock as
+    // a lost pointer lock (which opens the pause menu). Also hides the touch controls.
+    crate::audio::set_touch_playing(false);
+    if let Ok(mut win) = window_q.get_single_mut() {
+        win.cursor_options.grab_mode = bevy::window::CursorGrabMode::None;
+        win.cursor_options.visible = true;
+    }
+    play_sfx("chip_bet");
+    commands
+        .spawn((
+            JazzTipMenu,
+            LevelEntity,
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.45)),
+            GlobalZIndex(960),
+        ))
+        .with_children(|root| {
+            root.spawn((
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    row_gap: Val::Px(12.0),
+                    padding: UiRect::axes(Val::Px(22.0), Val::Px(16.0)),
+                    border: UiRect::all(Val::Px(2.0)),
+                    max_width: Val::Px(560.0),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.06, 0.08, 0.20, 0.95)),
+                BorderColor(Color::srgb(0.35, 0.92, 1.0)),
+                BorderRadius::all(Val::Px(14.0)),
+            ))
+            .with_children(|panel| {
+                panel.spawn((
+                    Text::new("TIP THE JAZZ BAND"),
+                    TextFont { font_size: 22.0, ..default() },
+                    TextColor(Color::srgb(1.0, 0.86, 0.34)),
+                ));
+                panel.spawn((
+                    Text::new("Pick a tip - every amount gets its own trumpet solo"),
+                    TextFont { font_size: 13.0, ..default() },
+                    TextColor(Color::srgb(0.80, 0.92, 1.0)),
+                ));
+                panel
+                    .spawn(Node {
+                        flex_direction: FlexDirection::Row,
+                        flex_wrap: FlexWrap::Wrap,
+                        justify_content: JustifyContent::Center,
+                        column_gap: Val::Px(8.0),
+                        row_gap: Val::Px(8.0),
+                        ..default()
+                    })
+                    .with_children(|row| {
+                        for (i, (tw, _, _, _)) in JAZZ_TIPS.iter().enumerate() {
+                            row.spawn((
+                                JazzTipBtn(i),
+                                Button,
+                                Node {
+                                    width: Val::Px(84.0),
+                                    padding: UiRect::axes(Val::Px(8.0), Val::Px(10.0)),
+                                    justify_content: JustifyContent::Center,
+                                    border: UiRect::all(Val::Px(2.0)),
+                                    ..default()
+                                },
+                                BackgroundColor(Color::srgb(0.14, 0.24, 0.50)),
+                                BorderColor(Color::srgb(0.35, 0.92, 1.0)),
+                                BorderRadius::all(Val::Px(9.0)),
+                            ))
+                            .with_children(|b| {
+                                b.spawn((
+                                    Text::new(format!("{} TW", tw)),
+                                    TextFont { font_size: 16.0, ..default() },
+                                    TextColor(Color::WHITE),
+                                ));
+                            });
+                        }
+                    });
+                panel
+                    .spawn((
+                        JazzTipCancel,
+                        Button,
+                        Node {
+                            padding: UiRect::axes(Val::Px(16.0), Val::Px(7.0)),
+                            border: UiRect::all(Val::Px(1.5)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb(0.40, 0.12, 0.16)),
+                        BorderColor(Color::srgba(1.0, 0.86, 0.34, 0.7)),
+                        BorderRadius::all(Val::Px(8.0)),
+                    ))
+                    .with_children(|b| {
+                        b.spawn((
+                            Text::new("CANCEL [ESC]"),
+                            TextFont { font_size: 13.0, ..default() },
+                            TextColor(Color::WHITE),
+                        ));
+                    });
+            });
+        });
+}
+
+/// Runs the jazz tip menu while the game is paused: click a tip to pay & play it, CANCEL or Esc
+/// to back out. Closing never opens the pause menu.
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+fn update_jazz_tip_menu(
+    mut commands: Commands,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut mouse: ResMut<ButtonInput<MouseButton>>,
+    mut stats: ResMut<PlayerStats>,
+    mut arcade: ResMut<ArcadeState>,
+    mut virtual_time: ResMut<Time<Virtual>>,
+    menu_q: Query<Entity, With<JazzTipMenu>>,
+    tip_q: Query<(&Interaction, &JazzTipBtn), Changed<Interaction>>,
+    cancel_q: Query<&Interaction, (Changed<Interaction>, With<JazzTipCancel>)>,
+    mut hover_q: Query<(&Interaction, &mut BackgroundColor), With<JazzTipBtn>>,
+) {
+    if !stats.jazz_tip_open {
+        for e in &menu_q {
+            commands.entity(e).despawn_recursive();
+        }
+        return;
+    }
+    for (i, mut bg) in &mut hover_q {
+        bg.0 = match *i {
+            Interaction::Pressed | Interaction::Hovered => Color::srgb(0.82, 0.56, 0.06),
+            Interaction::None => Color::srgb(0.14, 0.24, 0.50),
+        };
+    }
+    let picked = tip_q.iter().find(|(i, _)| **i == Interaction::Pressed).map(|(_, b)| b.0);
+    let cancel = keys.just_pressed(KeyCode::Escape) || cancel_q.iter().any(|i| *i == Interaction::Pressed);
+    if picked.is_none() && !cancel {
+        return;
+    }
+    for e in &menu_q {
+        commands.entity(e).despawn_recursive();
+    }
+    stats.jazz_tip_open = false;
+    // Swallow this Esc so the pause menu doesn't open, and this click so it doesn't fire a weapon
+    stats.casino_esc_grace = true;
+    mouse.clear_just_pressed(MouseButton::Left);
+    if virtual_time.is_paused() {
+        virtual_time.unpause();
+    }
+    crate::audio::set_touch_playing(true);
+    if let Some(t) = picked {
+        tip_jazz_band(&mut stats, &mut arcade, t);
+    }
+}
+
 fn update_arcade_proximity(
     mut commands: Commands,
     keys: Res<ButtonInput<KeyCode>>,
@@ -1752,8 +1942,9 @@ fn update_arcade_proximity(
     btn_q: Query<&Interaction, (Changed<Interaction>, With<ArcadePromptButton>)>,
     mut text_q: Query<&mut Text, With<ArcadePromptText>>,
     mut window_q: Query<&mut Window, With<bevy::window::PrimaryWindow>>,
+    mut virtual_time: ResMut<Time<Virtual>>,
 ) {
-    if !stats.in_casino_level || stats.casino_open || stats.arcade_open || help.open {
+    if !stats.in_casino_level || stats.casino_open || stats.arcade_open || stats.jazz_tip_open || stats.casino_intro_playing || stats.tarot_scene_playing || help.open {
         for e in &prompt_q {
             commands.entity(e).despawn_recursive();
         }
@@ -1775,23 +1966,30 @@ fn update_arcade_proximity(
         }
         return;
     };
+    // While a solo plays, keep the tip prompt off screen so it doesn't cover the "JAZZ SOLO!"
+    // hint just above it; it comes back when the solo ends.
+    if kind == ArcadeKind::JazzBand && arcade.jazz_solo_timer > 0.0 {
+        for e in &prompt_q {
+            commands.entity(e).despawn_recursive();
+        }
+        return;
+    }
 
     let sq = crate::audio::net_squad_info();
     let in_club_peers = sq[5];
     let online_players = net.online_player_count().saturating_sub(in_club_peers).max(1);
-    let coaster_cost = coaster_ride_cost(online_players);
-    let label: String = if kind == ArcadeKind::RollerCoaster {
+    let coaster_locked = stats.tarot_cards_found < crate::tarot::TAROT_QUEST_CARDS;
+    let label: String = if kind == ArcadeKind::RollerCoaster && coaster_locked {
+        format!(
+            "STARGATE COASTER LOCKED: FIND THE 6 TAROT CARDS ({}/6)",
+            stats.tarot_cards_found
+        )
+    } else if kind == ArcadeKind::RollerCoaster {
+        // Free once the six tarot cards are found; takes the whole squad along
         if online_players > 1 {
-            format!(
-                "RIDE STARGATE COASTER ({} TW - {} ONLINE PLAYERS!) [F/E]",
-                format_tw_commas(coaster_cost),
-                online_players
-            )
+            format!("RIDE THE STARGATE COASTER ({} ONLINE PLAYERS!) [F/E]", online_players)
         } else {
-            format!(
-                "RIDE STARGATE COASTER ({} TW!) [F/E]",
-                format_tw_commas(coaster_cost)
-            )
+            "RIDE THE STARGATE COASTER [F/E]".to_string()
         }
     } else {
         kind.prompt().to_string()
@@ -1847,40 +2045,22 @@ fn update_arcade_proximity(
         commands.entity(e).despawn_recursive();
     }
     if kind == ArcadeKind::JazzBand {
-        if stats.spend_tendy_wendies(5) {
-            arcade.jazz_solo_timer = 8.5;
-            play_sfx("jazz_solo");
-            stats.hint_text = "JAZZ SOLO! You tipped the band 5 TW - the trumpet player rips a brass solo!".to_string();
-        } else {
-            play_sfx("hit");
-            stats.hint_text = "Need 5 TW to tip the Jazz Band! (Cashier gives +25 TW below 25 TW)".to_string();
-        }
+        open_jazz_tip_menu(&mut commands, &mut stats, &mut virtual_time, &mut window_q);
+        return;
+    }
+    if kind == ArcadeKind::RollerCoaster && coaster_locked {
+        play_sfx("hack_deny");
+        stats.hint_text = format!(
+            "The Stargate Coaster won't budge. Find all 6 tarot cards first ({}/6).",
+            stats.tarot_cards_found
+        );
         stats.hint_bump = stats.hint_bump.wrapping_add(1);
         return;
     }
     if kind == ArcadeKind::RollerCoaster {
-        if stats.spend_tendy_wendies(coaster_cost) {
-            play_sfx("portal_suck");
-            crate::audio::net_event(crate::net::EVENT_COASTER_WARP_ALL, 1);
-            next_state.set(crate::state::GameState::CoasterCutscene);
-        } else {
-            play_sfx("hit");
-            stats.hint_text = if online_players > 1 {
-                format!(
-                    "Need {} TW ({} online players x 100,000 TW) to ride the Stargate Coaster! (You have {} TW)",
-                    format_tw_commas(coaster_cost),
-                    online_players,
-                    format_tw_commas(stats.tendy_wendies)
-                )
-            } else {
-                format!(
-                    "Need {} TW to ride the Stargate Coaster! (You have {} TW)",
-                    format_tw_commas(coaster_cost),
-                    format_tw_commas(stats.tendy_wendies)
-                )
-            };
-            stats.hint_bump = stats.hint_bump.wrapping_add(1);
-        }
+        play_sfx("portal_suck");
+        crate::audio::net_event(crate::net::EVENT_COASTER_WARP_ALL, 1);
+        next_state.set(crate::state::GameState::CoasterCutscene);
         return;
     }
 

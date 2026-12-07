@@ -305,6 +305,9 @@ mod imp {
         #[wasm_bindgen(js_namespace = ["window", "tendySave"], js_name = discoverFromUrl)]
         fn js_discover_from_url() -> String;
 
+        #[wasm_bindgen(js_namespace = ["window", "tendySave"], js_name = urlParam)]
+        fn js_url_param(name: &str) -> String;
+
         #[wasm_bindgen(js_namespace = ["window", "tendySave"], js_name = loadTendyWendies)]
         fn js_load_tendy_wendies() -> u32;
 
@@ -738,6 +741,11 @@ mod imp {
     /// Comma-separated item ids from the `?discover=` test link.
     pub fn discover_from_url() -> String {
         js_discover_from_url()
+    }
+
+    /// A query-string value from the page URL ("" when absent), for test links.
+    pub fn url_param(name: &str) -> String {
+        js_url_param(name)
     }
 
     /// Loads the persisted Tendy Wendies balance (defaults to 100 TW for new players).
@@ -1237,6 +1245,10 @@ mod imp {
         String::new()
     }
 
+    pub fn url_param(_name: &str) -> String {
+        String::new()
+    }
+
     pub fn load_tendy_wendies() -> u32 {
         100
     }
@@ -1322,7 +1334,7 @@ pub use imp::{
 };
 // Tendy Wendies persistent currency wallet (state.rs, casino.rs, ui.rs).
 pub use imp::{load_tendy_wendies, save_tendy_wendies};
-pub use imp::{discover_from_url, load_inventory, save_inventory};
+pub use imp::{discover_from_url, load_inventory, save_inventory, url_param};
 // Debug start at the Pub 217 beer tower (beer_fx.rs).
 pub use imp::debug_at_beer;
 // Skate park demo driver, touch jump hold and park telemetry (skatepark.rs).

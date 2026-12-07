@@ -46,6 +46,18 @@ pub const CUTSCENE_STATES: [GameState; 16] = [
     GameState::BlackHoleCutscene,
 ];
 
+/// An in-level cutscene that isn't its own `GameState` (the casino entrance scene) is playing.
+static INLINE_CUTSCENE: AtomicBool = AtomicBool::new(false);
+
+/// Marks an in-level cutscene as running so hold-to-skip (and its prompt) works during it.
+/// Starting one clears any skip left over from the previous cutscene.
+pub fn set_inline_cutscene(active: bool) {
+    if active && !INLINE_CUTSCENE.load(Ordering::Relaxed) {
+        SKIP_REQUESTED.store(false, Ordering::Relaxed);
+    }
+    INLINE_CUTSCENE.store(active, Ordering::Relaxed);
+}
+
 /// True once the player has skipped the current cutscene. Cutscene systems treat this as
 /// "time is up and no voice is speaking".
 pub fn skipping() -> bool {
@@ -62,6 +74,8 @@ struct SkipHold {
     /// Last value pushed to the JS shell, to avoid calling it every frame.
     js_active: bool,
     js_progress_pct: u8,
+    /// Was a cutscene running last frame (re-arms the hold when an inline cutscene starts).
+    was_in: bool,
 }
 
 #[derive(Component)]
@@ -149,7 +163,13 @@ fn update_cutscene_skip(
     mut prompt_q: Query<&mut Visibility, With<SkipPrompt>>,
     mut fill_q: Query<&mut Node, With<SkipPromptFill>>,
 ) {
-    let in_cutscene = CUTSCENE_STATES.contains(state.get());
+    let in_cutscene = CUTSCENE_STATES.contains(state.get()) || INLINE_CUTSCENE.load(Ordering::Relaxed);
+    if in_cutscene && !hold.was_in {
+        hold.held_secs = 0.0;
+        hold.armed = false;
+        hold.in_scene_secs = 0.0;
+    }
+    hold.was_in = in_cutscene;
     let dt = real.delta_secs().min(0.05);
     let skipped = skipping();
 

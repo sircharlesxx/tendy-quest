@@ -1,7 +1,7 @@
 //! Willy Wonka + 2001 Stargate 5-Hero Coaster Cutscene (`GameState::CoasterCutscene`) and
 //! Level 4: Velvet Disco Club (`GameState::ClubPlay`).
 //!
-//! Why: gives spending 100,000+ Tendy Wendies (scaled by online players) at the Stargate Coaster an unforgettable payoff—
+//! Why: gives finding all six casino tarot cards (which unlocks the Stargate Coaster) an unforgettable payoff—
 //! flying Stan, TJ, Glenn, Nate, and Derek through a hypnotic Wonka-meets-2001 tunnel with
 //! extreme strobing close-ups into a super-shiny mirror-floored disco club with dancing VIP stages.
 //!
