@@ -11,7 +11,10 @@ Multiplayer is **enabled by default on boot** across the whole adventure (whenev
    - Serializes offer generation through a single-flight `prepareOfferPool` queue (waiting on ICE gathering), rotates offers across relays (`rot = idx % ready.length`), keeps advertising offers whenever `openConnCount() < MESH_MAX_REMOTES` so trackers can reach missing peers after partial joins, and hashes MQTT broadcast fan-out offer selection by `myPeerId` to avoid multi-way collisions.
    - **Android 5G / Cellular Radio Hardening:** Uses demand-driven WebRTC initiation (`0` idle `RTCPeerConnection` allocations while alone until a peer/swarm count > 1 is observed via lightweight presence announces), strictly sequential `1`-offer / `1`-STUN gathering with automatic STUN failover and `iceCandidatePoolSize: 0`, per-peer exponential retry backoff (`5s -> 60s` for symmetric-CGNAT/1-hop bridged peers), and `navigator.connection.type`-only network handoff handling (ignoring `effectiveType`/`downlink`/`rtt` 5G NR↔LTE jitter) guarded by exponential flap backoff and a `20 s` circuit breaker (`>= 4` flaps in `60 s`).
    - Resolves simultaneous SDP glare deterministically (`myPeerId < peer_id` remains the offerer), protects active in-flight WebRTC answers (`< 4.5 s` desktop, `< 9 s` mobile) from duplicate cross-tracker offers, prunes stalled half-open connections after `10 s` (`16 s` mobile) and unanswered offers after `45 s` (`90–120 s` mobile), and suppresses network sockets/WebRTC entirely when toggled to **Solo** (`#mp-panel` / Pause Menu / `?mp=off`).
-   - Automatically overflows to the next shard (`Shard 1` -> `Shard 2` -> ... -> `Shard 16`) on receiving `T_FULL` or when `incomplete + complete > 5` with zero open peers after a `16 s` grace window from first relay readiness.
+   - Automatically overflows to the next partially-occupied (or lowest open) shard (`Shard 1..16`) via `switchShard` on receiving `T_FULL`, sustained full-shard directory occupancy (`4 s`), or `incomplete + complete > 5` with zero open peers after `16 s`, and **consolidates fragmented shards (Issue #34)** whenever players join/leave at different times:
+     - **Room-Wide Shard Directory (`tendy-quest/v1/dir/<ROOM>`):** Reuses the existing MQTT-over-WSS socket (zero extra WebSockets or idle `RTCPeerConnection`s) to exchange compact deduplicated `sdir` member-set heartbeats (`TTL 14 s`).
+     - **Deterministic `<= 5`-Player Merging & Race-Free Packing:** Whenever `totalKnownPlayers <= 5` across `>= 2` shards, smaller shards automatically merge into the largest active squad (tie-broken by lowest shard index). Above `5` players, only the single smallest under-filled donor shard packs into the largest shard where `count + donor.count <= 5`, eliminating oscillation; empty higher-shard fallbacks also return to `Shard 1` after `18 s`.
+     - **Coordinated Squad Migration (`T_SHARD_MOVE = 10`):** When a connected squad moves, its elected anchor broadcasts a reliable `T_SHARD_MOVE` packet so all squadmates migrate together cleanly (preserving character claims for `resolveCharClaims`), unsubscribe old MQTT shard topics, and send WebTorrent `event: "stopped"` before joining the target shard.
    - Exponential backoff (`4s -> 60s`) prevents unreachable relays from spamming retries.
 
 2. **RTT Latency Probing, Anchor Election & 1-Hop NAT Bridging:**
@@ -88,7 +91,7 @@ Binary packets are little-endian, versioned, and max 64 bytes per message (plus 
 | Bytes | Field |
 |---|---|
 | `0` | Version: `1` (direct) or `129` (`1 \| 0x80`, 1-hop bridged, TTL = 1) |
-| `1` | Type: `1 STATE`, `2 HELLO`, `3 BYE`, `4 EVENT`, `5 PING`, `6 PONG`, `7 META`, `8 FULL`, `9 MOM` |
+| `1` | Type: `1 STATE`, `2 HELLO`, `3 BYE`, `4 EVENT`, `5 PING`, `6 PONG`, `7 META`, `8 FULL`, `9 MOM`, `10 SHARD_MOVE` |
 | `2..3` | Sequence number (`u16`) |
 | `4..7` | Sender ID (per-tab random non-zero `u32`) |
 | `8..11` | Sender clock in ms (`performance.now() >>> 0`, `u32`) |
@@ -100,6 +103,7 @@ Fixed payload lengths by binary message type (anything mismatched is dropped unr
 - **`T_PING` / `T_PONG` (16 B):** `u32 txMs`.
 - **`T_META` (36 B):** `u8 charId` (`0..=4`), `u8 metaFlags` (`bit 0 = touch`, `bit 1 = veteran`, `bit 2 = roomFull`, `bit 3 = charLocked`, `bits 4..6 = sceneId (0..=7)`, `bit 7 = level1Ready`), `u16 avgRttMs`, `u8 directCount`, `u8 claimAgeSec` (seconds since character lock, `0..=255`, `0` while unlocked), `3 × (u32 peerId + u16 peerRttMs)`.
 - **`T_MOM`:** Authoritative Mom boss fight HP/action/state snapshot synchronized across Level 1 -> `BossFight` squads.
+- **`T_SHARD_MOVE` (16 B):** `u8 targetShard` (`0..=15`, 3 padding bytes) — broadcast reliably by the elected shard anchor to migrate its squadmates together cleanly into another shard during Issue #34 consolidation.
 - **Chunked Craft World Save Sync (`TQCS1|<fromId>|<seq>|<bridged>|<idx>|<total>|<b64chunk>`):** Sent over reliable channels (`window.tendyNet.sendCraftSync`) when pressing **`[Y]`** or triggering Derek Hyperfocus in Craft World; up to 16 UTF-8 Base64 chunks carrying a validated `TQCW1|...` save snapshot, deduplicated and 1-hop mesh-bridged via `maybeBridgeCraftChunk`.
 
 `window.tendyNet.drain()` returns a `Float64Array` with `HEADER_W = 7` header floats (`[now_ms, peers, n, local_char, flags_mask, avg_rtt_ms, shard_idx]`, where `flags_mask` encodes `bit 0 = online`, `bit 1 = transport active`, `bit 2 = is_anchor`, `bit 3 = char_select_open`) followed by `n` records of width `REC_W = 20` (`[..., char_id]`). `T_STATE` packets are withheld until `charLocked == true`.
@@ -119,6 +123,7 @@ Fixed payload lengths by binary message type (anything mismatched is dropped unr
 | `?free_roam=1&mp=off` | Starts Cedar Rapids Free Roam in Solo (`onlinePref = false`), zero network sockets. |
 | `?free_roam=1&mp=tabs` | Opens `BroadcastChannel` room `MAIN` across tabs/windows of the same browser (crew claiming, rig swap, and `[Y]` Craft sync active!). |
 | `&mp_room=XYZ` | Uses custom alphanumeric room name (`<= 12` chars) instead of `MAIN`. |
+| `&mp_shard=N` | Starts in zero-based shard index `N` (`0..15`, i.e., `0 = Shard 1`, `1 = Shard 2`) for shard-consolidation testing. |
 | `?free_roam=1&mp=rtc` | Opens manual copy/paste WebRTC invite panel. |
 | `&mp_stun=stun:host:port` | Appends a custom STUN server URL. |
 | `&mp_trackers=wss://...` | Overrides default public WebTorrent WebSocket tracker list (comma-separated). |

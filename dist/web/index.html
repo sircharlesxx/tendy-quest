@@ -5354,8 +5354,8 @@
       // ---- Constants (keep in sync with rust/src/net.rs) ----
       const VER = 1;
       const VER_BRIDGED = 129; // VER | 0x80: 1-hop bridged packet via lowest-RTT mutual neighbor (never re-relayed)
-      const T_STATE = 1, T_HELLO = 2, T_BYE = 3, T_EVENT = 4, T_PING = 5, T_PONG = 6, T_META = 7, T_FULL = 8, T_MOM = 9;
-      const LEN = { 1: 44, 2: 12, 3: 12, 4: 20, 5: 16, 6: 16, 7: 42, 8: 12, 9: 36 };
+      const T_STATE = 1, T_HELLO = 2, T_BYE = 3, T_EVENT = 4, T_PING = 5, T_PONG = 6, T_META = 7, T_FULL = 8, T_MOM = 9, T_SHARD_MOVE = 10;
+      const LEN = { 1: 44, 2: 12, 3: 12, 4: 20, 5: 16, 6: 16, 7: 42, 8: 12, 9: 36, 10: 16 };
       const MAX_MSG = 64;          // bytes; anything bigger is dropped unread
       const MESH_MAX_REMOTES = 4;  // 5-player squad: Stan, Nate, Glenn, TJ, Derek
       const LEGACY_MAX_REMOTES = 5;
@@ -5398,6 +5398,10 @@
         .filter((s) => /^wss:\/\/[A-Za-z0-9._:/-]{4,120}$/.test(s));
       const TRACKER_URLS = trackersParam.length ? trackersParam.slice(0, 6) : DEFAULT_TRACKERS;
       const roomFromUrl = (params.get("mp_room") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
+      const shardRaw = params.get("mp_shard");
+      const shardFromUrl = shardRaw !== null && /^\d+$/.test(shardRaw.trim())
+        ? Math.max(0, Math.min(15, parseInt(shardRaw.trim(), 10)))
+        : 0;
 
       const rnd = new Uint32Array(2);
       crypto.getRandomValues(rnd);
@@ -5758,6 +5762,9 @@
           net.transport.send(buf, true, p.conn);
         }
         updateAnchorElection();
+        if (net.transport && typeof net.transport.onMembershipChanged === "function") {
+          net.transport.onMembershipChanged();
+        }
         refreshCharSelect();
         refreshPanel();
       }
@@ -5955,6 +5962,14 @@
         if (type === T_FULL) {
           if (isMesh && net.transport && typeof net.transport.onShardFull === "function") {
             net.transport.onShardFull();
+          }
+          return;
+        }
+        if (type === T_SHARD_MOVE) {
+          if (bridged || !isMesh) return drop();
+          const targetShard = v.getUint8(12);
+          if (targetShard < 16 && net.transport && typeof net.transport.onAnchorShardMove === "function") {
+            net.transport.onAnchorShardMove(targetShard, id);
           }
           return;
         }
@@ -6614,9 +6629,11 @@
       // Uses standard open WebTorrent WebSocket trackers solely to exchange initial WebRTC SDP
       // offers/answers inside deterministic 20-byte room shard info_hashes. Once paired, all game
       // traffic flows peer-to-peer over browser DataChannels with RTT-elected 1-hop NAT bridging.
+      function makeRoomKey(room) {
+        return (room || "MAIN").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8).padEnd(8, "_");
+      }
       function makeInfoHash(room, shard) {
-        const clean = (room || "MAIN").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8).padEnd(8, "_");
-        return ("TQCR1-" + clean + "-S" + String(shard).padStart(2, "0") + "00").slice(0, 20);
+        return ("TQCR1-" + makeRoomKey(room) + "-S" + String(shard).padStart(2, "0") + "00").slice(0, 20);
       }
 
       // Minimal pure-JS MQTT 3.1.1 over WebSocket helpers (zero external dependencies) for fallback
@@ -6646,6 +6663,11 @@
         const pl = [...mqttStr(topic), 0x00]; // QoS 0
         return new Uint8Array([0x82, ...mqttRemLen(vh.length + pl.length), ...vh, ...pl]);
       }
+      function mqttUnsubscribePkt(pktId, topic) {
+        const vh = [(pktId >> 8) & 0xff, pktId & 0xff];
+        const pl = mqttStr(topic);
+        return new Uint8Array([0xa2, ...mqttRemLen(vh.length + pl.length), ...vh, ...pl]);
+      }
       function mqttPublishPkt(topic, text) {
         const tb = mqttStr(topic);
         const pb = new TextEncoder().encode(text);
@@ -6670,13 +6692,14 @@
           i += rem;
           if (type === 3 && body.length >= 2) {
             const tlen = (body[0] << 8) | body[1];
+            const topic = 2 + tlen <= body.length ? new TextDecoder().decode(body.subarray(2, 2 + tlen)) : "";
             let pos = 2 + tlen;
             if ((hdr & 0x06) !== 0) pos += 2; // skip packet id if QoS > 0
             if (pos <= body.length) {
-              out.push({ type, text: new TextDecoder().decode(body.subarray(pos)) });
+              out.push({ type, topic, text: new TextDecoder().decode(body.subarray(pos)) });
             }
           } else {
-            out.push({ type, text: "" });
+            out.push({ type, topic: "", text: "" });
           }
         }
         return out;
@@ -6689,9 +6712,29 @@
         let zombieCloses = 0;
         let netResetTimer = null;
         let pendingDemandTimer = null;
+        let migrateTimer = null;
         let shard = initialShard | 0;
         let infoHash = makeInfoHash(room, shard);
+        const MAX_SHARD_SIZE = MESH_MAX_REMOTES + 1;
+        const DIR_TTL_MS = 14000;
+        const roomKey = makeRoomKey(room);
+        const dirTopic = "tendy-quest/v1/dir/" + roomKey;
+        let nextMqttPktId = 10;
+        const nextPktId = () => {
+          const id = nextMqttPktId++;
+          if (nextMqttPktId > 65000) nextMqttPktId = 10;
+          return id;
+        };
         let shardJoinedAt = performance.now();
+        let shardSwitches = 0;
+        let lastShardSwitchAt = 0;
+        let lastDirPubAt = 0;
+        let lastDirReqReplyAt = 0;
+        let lastDirSeenForMyShardAt = 0;
+        let lastRemoteSignalOnShardAt = 0;
+        let pendingConsolidateTarget = null;
+        let pendingConsolidateSince = 0;
+        let fullShardDetectedSince = 0;
         let sawFirstSignal = false;
         let trackersUp = 0;
         let stunCursor = 0;
@@ -6707,6 +6750,7 @@
         const peerFailState = new Map();
         const flapTimes = [];
         const lastPresenceReplyAt = new Map();
+        const dirReports = new Map();   // fromPeerId -> { shard, members: Set<string>, size, at }
 
         const conns = new Map();        // peer_id -> conn record
         const pendingOffers = new Map();// offer_id -> { pc, st, ev, createdAt, announced }
@@ -6946,6 +6990,7 @@
             if (net.charLocked && net.lastBuf) sendBuf(net.lastBuf, false);
             setTimeout(() => sendPingToConn(c), 150);
             setStatus("Connected (" + (net.peers.size + 1) + "/5 | Shard " + (shard + 1) + ")");
+            publishShardDir(true);
             refreshCharSelect();
             refreshPanel();
             updateTelemetry();
@@ -6963,6 +7008,7 @@
             }
             if (!closed && net.transport === t) {
               setStatus(openConnCount() ? ("Connected (" + (net.peers.size + 1) + "/5 | Shard " + (shard + 1) + ")") : ("Searching Cedar Rapids squad (Shard " + (shard + 1) + ")..."));
+              publishShardDir(true);
               refreshPanel();
               updateTelemetry();
             }
@@ -7023,6 +7069,7 @@
 
           async function createOneOffer() {
             if (closed || signalingSuspended || (gentle && activeGentleGather > 0) || !canAllocatePeerConn()) return false;
+            activeGentleGather++;
             const offerIdBytes = new Uint32Array(3);
             crypto.getRandomValues(offerIdBytes);
             const offerId = Array.from(offerIdBytes, (x) => x.toString(16).padStart(8, "0")).join("").slice(0, 20);
@@ -7050,6 +7097,8 @@
               pendingOffers.delete(offerId);
               closePeerConn(c);
               return false;
+            } finally {
+              activeGentleGather = Math.max(0, activeGentleGather - 1);
             }
           }
 
@@ -7129,6 +7178,323 @@
           } catch (_) {}
         }
 
+        function getReadyMqttEntry() {
+          return trackerStates.find((x) => x.isMqtt && x.ready && x.ws && x.ws.readyState === WebSocket.OPEN) || null;
+        }
+
+        function publishShardDir(force, overrideObj) {
+          if (closed && !overrideObj) return;
+          if (!overrideObj && signalingSuspended) return;
+          const stEntry = getReadyMqttEntry();
+          if (!stEntry) return;
+          const now = performance.now();
+          if (!overrideObj) {
+            const isSolo = openConnCount() === 0;
+            const anchorFallback = now - lastDirSeenForMyShardAt > 10000;
+            if (!isSolo && net.anchorId !== myId && !anchorFallback) return;
+            const minGap = force ? 800 : (isGentle() ? 6500 : 4500);
+            if (now - lastDirPubAt < minGap) return;
+          }
+          const memberSet = new Set([myPeerId]);
+          for (const c of conns.values()) {
+            if (c && c.open && c.remotePeerId && memberSet.size < MAX_SHARD_SIZE) {
+              memberSet.add(c.remotePeerId);
+            }
+          }
+          const members = [...memberSet].sort();
+          const size = Math.min(MAX_SHARD_SIZE, Math.max(members.length, net.peers.size + 1));
+          const obj = overrideObj || {
+            t: "sdir",
+            room: roomKey,
+            shard,
+            from: myPeerId,
+            members,
+            size,
+            full: size >= MAX_SHARD_SIZE,
+          };
+          try {
+            stEntry.ws.send(mqttPublishPkt(dirTopic, JSON.stringify(obj)));
+            if (!overrideObj) lastDirPubAt = now;
+          } catch (_) {}
+        }
+
+        function handleDirMsg(stEntry, raw) {
+          if (closed || !raw) return;
+          let msg;
+          try { msg = JSON.parse(raw); } catch (_) { return; }
+          if (!msg || typeof msg !== "object" || msg.room !== roomKey) return;
+          if (typeof msg.from !== "string" || !msg.from || msg.from === myPeerId || msg.from.length > 32) return;
+          const now = performance.now();
+          if (msg.t === "sdir_req") {
+            if (now - lastDirReqReplyAt >= 1200) {
+              lastDirReqReplyAt = now;
+              publishShardDir(true);
+            }
+            return;
+          }
+          if (msg.t === "sdir") {
+            if (!Number.isInteger(msg.shard) || msg.shard < 0 || msg.shard >= 16) return;
+            if (msg.leaving || msg.size === 0 || (Array.isArray(msg.members) && msg.members.length === 0)) {
+              dirReports.delete(msg.from);
+              return;
+            }
+            const validMembers = Array.isArray(msg.members)
+              ? msg.members.filter((m) => typeof m === "string" && m.length > 0 && m.length <= 32).slice(0, MAX_SHARD_SIZE)
+              : [msg.from];
+            if (validMembers.length === 0) validMembers.push(msg.from);
+            const rawSize = Number(msg.size);
+            const size = Math.max(1, Math.min(MAX_SHARD_SIZE, Number.isFinite(rawSize) ? (rawSize | 0) : validMembers.length));
+            dirReports.set(msg.from, {
+              shard: msg.shard,
+              members: new Set(validMembers),
+              size: Math.max(size, validMembers.length),
+              at: now,
+            });
+            if (msg.shard === shard) {
+              lastDirSeenForMyShardAt = now;
+            }
+          }
+        }
+
+        function computeShardSummary() {
+          const now = performance.now();
+          for (const [fid, rep] of dirReports) {
+            if (now - rep.at > DIR_TTL_MS) dirReports.delete(fid);
+          }
+          const memberLatest = new Map();
+          const shardMeta = new Map();
+          for (const rep of dirReports.values()) {
+            for (const m of rep.members) {
+              const prev = memberLatest.get(m);
+              if (!prev || rep.at >= prev.at) memberLatest.set(m, { shard: rep.shard, at: rep.at });
+            }
+            const sm = shardMeta.get(rep.shard);
+            if (!sm || rep.at >= sm.freshestAt) {
+              shardMeta.set(rep.shard, { shard: rep.shard, freshestSize: rep.size, freshestAt: rep.at });
+            }
+          }
+          const localMembers = new Set([myPeerId]);
+          memberLatest.set(myPeerId, { shard, at: now + 1 });
+          for (const c of conns.values()) {
+            if (c && c.open && c.remotePeerId) {
+              localMembers.add(c.remotePeerId);
+              memberLatest.set(c.remotePeerId, { shard, at: now + 1 });
+            }
+          }
+          const shardMap = new Map();
+          const ensure = (s) => {
+            let ent = shardMap.get(s);
+            if (!ent) {
+              const sm = shardMeta.get(s);
+              ent = { shard: s, members: new Set(), count: 0, freshestSize: sm ? sm.freshestSize : 0 };
+              shardMap.set(s, ent);
+            }
+            return ent;
+          };
+          ensure(shard);
+          for (const [pid, info] of memberLatest) {
+            ensure(info.shard).members.add(pid);
+          }
+          const myLocalSize = Math.min(MAX_SHARD_SIZE, Math.max(localMembers.size, net.peers.size + 1));
+          const shards = [];
+          let totalKnownPlayers = 0;
+          let myShardCount = myLocalSize;
+          for (const ent of shardMap.values()) {
+            if (ent.shard === shard) {
+              ent.count = Math.min(MAX_SHARD_SIZE, Math.max(myLocalSize, ent.members.size));
+              myShardCount = ent.count;
+            } else {
+              ent.count = Math.min(MAX_SHARD_SIZE, Math.max(ent.members.size, ent.freshestSize || 0));
+            }
+            if (ent.count > 0) {
+              shards.push({ shard: ent.shard, count: ent.count });
+              totalKnownPlayers += ent.count;
+            }
+          }
+          shards.sort((a, b) => a.shard - b.shard);
+          return { shards, totalKnownPlayers, myShardCount };
+        }
+
+        function pickOverflowShard(summary) {
+          const partial = (summary && summary.shards ? summary.shards : [])
+            .filter((s) => s.shard !== shard && s.count > 0 && s.count < MAX_SHARD_SIZE)
+            .sort((a, b) => (b.count - a.count) || (a.shard - b.shard));
+          if (partial.length > 0) return partial[0].shard;
+          const fullSet = new Set(
+            (summary && summary.shards ? summary.shards : [])
+              .filter((s) => s.count >= MAX_SHARD_SIZE)
+              .map((s) => s.shard)
+          );
+          for (let i = 0; i < 16; i++) {
+            if (i !== shard && !fullSet.has(i)) return i;
+          }
+          return (shard + 1) % 16;
+        }
+
+        function pickConsolidationTarget(summary, readOnly) {
+          if (closed || signalingSuspended) return null;
+          const now = performance.now();
+          if (now - lastShardSwitchAt < 12000) return null;
+          if (isGentle() && (now < flapCooldownUntil || activeGentleGather > 0)) return null;
+          for (const c of conns.values()) {
+            if (!c.open && now - (c.createdAt || 0) < 6000) return null;
+          }
+
+          if (openConnCount() === 0) {
+            let seesFullRemoteOnMyShard = false;
+            for (const rep of dirReports.values()) {
+              if (now - rep.at < DIR_TTL_MS && rep.shard === shard && rep.size >= MAX_SHARD_SIZE && !rep.members.has(myPeerId)) {
+                seesFullRemoteOnMyShard = true;
+                break;
+              }
+            }
+            if (seesFullRemoteOnMyShard) {
+              const since = fullShardDetectedSince || now;
+              if (!readOnly && !fullShardDetectedSince) fullShardDetectedSince = now;
+              if (now - since >= 4000) {
+                return { target: pickOverflowShard(summary), reason: "full", dwellMs: 0 };
+              }
+            } else if (!readOnly) {
+              fullShardDetectedSince = 0;
+            }
+          } else if (!readOnly) {
+            fullShardDetectedSince = 0;
+          }
+
+          if (summary.shards.length >= 2 && summary.totalKnownPlayers <= MAX_SHARD_SIZE) {
+            const best = [...summary.shards].sort((a, b) => (b.count - a.count) || (a.shard - b.shard))[0];
+            if (best && best.shard !== shard) {
+              return { target: best.shard, reason: "consolidate", dwellMs: openConnCount() === 0 ? 2500 : 6000 };
+            }
+          }
+
+          const nonFull = summary.shards.filter((s) => s.count < MAX_SHARD_SIZE);
+          if (nonFull.length >= 2) {
+            const donor = [...nonFull].sort((a, b) => (a.count - b.count) || (b.shard - a.shard))[0];
+            if (donor && donor.shard === shard) {
+              const receiver = nonFull
+                .filter((s) => s.shard !== donor.shard && s.count + donor.count <= MAX_SHARD_SIZE)
+                .sort((a, b) => (b.count - a.count) || (a.shard - b.shard))[0];
+              if (receiver) {
+                return { target: receiver.shard, reason: "consolidate", dwellMs: openConnCount() === 0 ? 3000 : 7000 };
+              }
+            }
+          }
+
+          if (
+            shard > 0 &&
+            openConnCount() === 0 &&
+            summary.myShardCount <= 1 &&
+            summary.shards.length <= 1 &&
+            now - shardJoinedAt >= 18000 &&
+            now - lastRemoteSignalOnShardAt >= 15000
+          ) {
+            return { target: 0, reason: "return", dwellMs: 0 };
+          }
+          return null;
+        }
+
+        function switchShard(targetShard, reason) {
+          if (closed || !Number.isInteger(targetShard) || targetShard < 0 || targetShard >= 16 || targetShard === shard) return;
+          if (migrateTimer) {
+            clearTimeout(migrateTimer);
+            migrateTimer = null;
+          }
+          if (pendingDemandTimer) {
+            clearTimeout(pendingDemandTimer);
+            pendingDemandTimer = null;
+          }
+          const now = performance.now();
+          const oldShard = shard;
+          const oldInfoHash = infoHash;
+
+          for (const stEntry of trackerStates) {
+            if (!stEntry.ready || !stEntry.ws || stEntry.ws.readyState !== WebSocket.OPEN) continue;
+            if (!stEntry.isMqtt) {
+              try {
+                stEntry.ws.send(JSON.stringify({
+                  action: "announce",
+                  event: "stopped",
+                  info_hash: oldInfoHash,
+                  peer_id: myPeerId,
+                  uploaded: 0,
+                  downloaded: 0,
+                  left: 0,
+                }));
+              } catch (_) {}
+            } else {
+              try { stEntry.ws.send(mqttUnsubscribePkt(nextPktId(), "tendy-quest/v1/" + oldInfoHash)); } catch (_) {}
+              if (reason !== "full") {
+                publishShardDir(true, {
+                  t: "sdir",
+                  room: roomKey,
+                  shard: oldShard,
+                  from: myPeerId,
+                  members: [],
+                  size: 0,
+                  leaving: true,
+                });
+              }
+            }
+          }
+
+          for (const c of conns.values()) closePeerConn(c);
+          conns.clear();
+          for (const id of [...net.peers.keys()]) removePeer(id);
+          for (const c of pendingOffers.values()) closePeerConn(c);
+          pendingOffers.clear();
+          peerFailState.clear();
+
+          shard = targetShard;
+          net.shard = shard;
+          infoHash = makeInfoHash(room, shard);
+          shardJoinedAt = now;
+          lastShardSwitchAt = now;
+          shardSwitches++;
+          pendingConsolidateTarget = null;
+          pendingConsolidateSince = 0;
+          fullShardDetectedSince = 0;
+          lastDirSeenForMyShardAt = 0;
+          lastRemoteSignalOnShardAt = 0;
+          remotePeerSeenUntil = 0;
+          updateAnchorElection();
+
+          const mqttEntry = getReadyMqttEntry();
+          if (mqttEntry) {
+            try { mqttEntry.ws.send(mqttSubscribePkt(nextPktId(), "tendy-quest/v1/" + infoHash)); } catch (_) {}
+          }
+          publishShardDir(true);
+
+          if (isGentle()) {
+            let targetHasPeers = false;
+            for (const rep of dirReports.values()) {
+              if (now - rep.at < DIR_TTL_MS && rep.shard === shard && rep.size > 0) {
+                targetHasPeers = true;
+                break;
+              }
+            }
+            if (targetHasPeers) notePeerDemand(45000);
+          }
+
+          prepareOfferPool(offerPoolTarget()).then(() => {
+            if (closed || signalingSuspended) return;
+            for (const stEntry of trackerStates) {
+              if (!stEntry.ready) continue;
+              stEntry.lastAnnounceAt = 0;
+              sendAnnounce(stEntry, offerPoolTarget() > 0);
+            }
+          });
+          setStatus(
+            reason === "full"
+              ? ("Shard full, trying Shard " + (shard + 1) + "...")
+              : reason === "return"
+              ? ("Returning to Shard " + (shard + 1) + "...")
+              : ("Merging into Shard " + (shard + 1) + "...")
+          );
+          refreshPanel();
+          updateTelemetry();
+        }
+
         function sendSignalObj(stEntry, obj) {
           if (closed || !stEntry.ws || stEntry.ws.readyState !== WebSocket.OPEN) return;
           const raw = JSON.stringify(obj);
@@ -7169,10 +7535,11 @@
               }
             }
             if (swarmCount > MESH_MAX_REMOTES + 1 && openConnCount() === 0 && sawFirstSignal && performance.now() - shardJoinedAt >= 16000) {
-              bumpShard();
+              switchShard(pickOverflowShard(computeShardSummary()), "full");
             }
           }
           if (!msg.peer_id || msg.peer_id === myPeerId) return;
+          lastRemoteSignalOnShardAt = performance.now();
           const knownOpen = conns.get(msg.peer_id);
           if (!(knownOpen && knownOpen.open)) notePeerDemand();
 
@@ -7426,7 +7793,14 @@
                     stEntry.lastReadyAt = now;
                     if (!sawFirstSignal) { sawFirstSignal = true; shardJoinedAt = now; }
                     updateTrackersUp();
-                    try { ws.send(mqttSubscribePkt(1, "tendy-quest/v1/" + infoHash)); } catch (_) {}
+                    try {
+                      ws.send(mqttSubscribePkt(nextPktId(), "tendy-quest/v1/" + infoHash));
+                      ws.send(mqttSubscribePkt(nextPktId(), dirTopic));
+                    } catch (_) {}
+                    publishShardDir(true);
+                    try {
+                      ws.send(mqttPublishPkt(dirTopic, JSON.stringify({ t: "sdir_req", room: roomKey, from: myPeerId })));
+                    } catch (_) {}
                     const sigTarget = signalTargetCount();
                     setStatus(openConnCount() ? ("Connected (" + (net.peers.size + 1) + "/5 | Shard " + (shard + 1) + ")") : ("Searching Cedar Rapids squad (Shard " + (shard + 1) + ", Signal " + Math.min(trackersUp, sigTarget) + "/" + sigTarget + ")..."));
                     const initTarget = offerPoolTarget();
@@ -7438,7 +7812,8 @@
                   } else if (pkt.type === 13) {
                     stEntry.awaitingPong = false;
                   } else if (pkt.type === 3 && pkt.text) {
-                    handleTrackerMsg(stEntry, pkt.text);
+                    if (pkt.topic === dirTopic) handleDirMsg(stEntry, pkt.text);
+                    else handleTrackerMsg(stEntry, pkt.text);
                   }
                 }
               } else if (typeof e.data === "string") {
@@ -7462,30 +7837,6 @@
               scheduleRetry(stEntry);
             }
           }
-        }
-
-        function bumpShard() {
-          for (const c of conns.values()) closePeerConn(c);
-          conns.clear();
-          for (const id of [...net.peers.keys()]) removePeer(id);
-          shard = (shard + 1) % 16;
-          net.shard = shard;
-          infoHash = makeInfoHash(room, shard);
-          shardJoinedAt = performance.now();
-          for (const c of pendingOffers.values()) closePeerConn(c);
-          pendingOffers.clear();
-          prepareOfferPool(offerPoolTarget()).then(() => {
-            if (closed || signalingSuspended) return;
-            for (const stEntry of trackerStates) {
-              if (!stEntry.ready) continue;
-              if (stEntry.isMqtt && stEntry.ws && stEntry.ws.readyState === WebSocket.OPEN) {
-                try { stEntry.ws.send(mqttSubscribePkt(2 + shard, "tendy-quest/v1/" + infoHash)); } catch (_) {}
-              }
-              stEntry.lastAnnounceAt = 0;
-              sendAnnounce(stEntry, true);
-            }
-          });
-          setStatus("Shard full, trying Shard " + (shard + 1) + "...");
         }
 
         const startGentle = isGentle();
@@ -7590,6 +7941,38 @@
               }
             }
           }
+          publishShardDir(false);
+          const dirSummary = computeShardSummary();
+          const plan = pickConsolidationTarget(dirSummary);
+          if (!plan) {
+            pendingConsolidateTarget = null;
+            pendingConsolidateSince = 0;
+          } else {
+            if (pendingConsolidateTarget !== plan.target) {
+              pendingConsolidateTarget = plan.target;
+              pendingConsolidateSince = now;
+            }
+            if (now - pendingConsolidateSince >= plan.dwellMs) {
+              if (openConnCount() > 0 && plan.reason === "consolidate") {
+                if (net.anchorId === myId) {
+                  if (!migrateTimer) {
+                    const [mbuf, mv] = header(T_SHARD_MOVE, LEN[T_SHARD_MOVE]);
+                    mv.setUint8(12, plan.target & 0xff);
+                    t.send(mbuf, true, null);
+                    const targetCopy = plan.target;
+                    migrateTimer = setTimeout(() => {
+                      migrateTimer = null;
+                      if (!closed && !signalingSuspended) switchShard(targetCopy, "consolidate");
+                    }, 180);
+                  }
+                } else if (now - pendingConsolidateSince >= plan.dwellMs + 6000) {
+                  switchShard(plan.target, "consolidate");
+                }
+              } else {
+                switchShard(plan.target, plan.reason);
+              }
+            }
+          }
           updateTelemetry();
         }, 3000);
 
@@ -7604,8 +7987,18 @@
           isHost: false,
           get shard() { return shard; },
           onShardFull() {
-            if (!closed && net.peers.size === 0) bumpShard();
+            if (!closed && net.peers.size === 0) switchShard(pickOverflowShard(computeShardSummary()), "full");
           },
+          onMembershipChanged() {
+            publishShardDir(true);
+          },
+          onAnchorShardMove(targetShard, senderId) {
+            if (closed || !Number.isInteger(targetShard) || targetShard < 0 || targetShard >= 16 || targetShard === shard) return;
+            if (performance.now() - lastShardSwitchAt < 12000) return;
+            if (senderId && senderId !== net.anchorId && !net.peers.has(senderId)) return;
+            switchShard(targetShard, "consolidate");
+          },
+          switchShard,
           get trackersUp() { return trackersUp; },
           get signalTarget() { return signalTargetCount(); },
           openWsCount,
@@ -7614,6 +8007,8 @@
           },
           debugMetrics() {
             const stunUrls = activeIceServers();
+            const summary = computeShardSummary();
+            const plan = pickConsolidationTarget(summary, true);
             return {
               openWebSockets: openWsCount(),
               pendingOffers: pendingOffers.size,
@@ -7627,6 +8022,10 @@
               flapProtected: performance.now() < flapCooldownUntil,
               signalTarget: signalTargetCount(),
               stunServer: (stunUrls[0] && stunUrls[0].urls) || "",
+              knownPlayers: summary.totalKnownPlayers,
+              knownShards: summary.shards,
+              consolidationTarget: plan ? plan.target : null,
+              shardSwitches,
             };
           },
           suspendSignaling(reason) {
@@ -7726,9 +8125,42 @@
               clearTimeout(pendingDemandTimer);
               pendingDemandTimer = null;
             }
+            if (migrateTimer) {
+              clearTimeout(migrateTimer);
+              migrateTimer = null;
+            }
             peerFailState.clear();
             clearInterval(maintTimer);
             clearInterval(pingTimer);
+            for (const stEntry of trackerStates) {
+              if (stEntry.ready && stEntry.ws && stEntry.ws.readyState === WebSocket.OPEN) {
+                if (!stEntry.isMqtt) {
+                  try {
+                    stEntry.ws.send(JSON.stringify({
+                      action: "announce",
+                      event: "stopped",
+                      info_hash: infoHash,
+                      peer_id: myPeerId,
+                      uploaded: 0,
+                      downloaded: 0,
+                      left: 0,
+                    }));
+                  } catch (_) {}
+                } else {
+                  try {
+                    stEntry.ws.send(mqttPublishPkt(dirTopic, JSON.stringify({
+                      t: "sdir",
+                      room: roomKey,
+                      shard,
+                      from: myPeerId,
+                      members: [],
+                      size: 0,
+                      leaving: true,
+                    })));
+                  } catch (_) {}
+                }
+              }
+            }
             for (const stEntry of trackerStates) {
               closeTrackerSocket(stEntry, 1000, "close", false);
             }
@@ -7819,17 +8251,20 @@
         refreshCharSelect();
       }
 
-      function joinMesh(room) {
+      function joinMesh(room, startShard) {
         leave();
+        const initShard = typeof startShard === "number" && Number.isInteger(startShard)
+          ? Math.max(0, Math.min(15, startShard))
+          : 0;
         net.transportKind = "mesh";
         net.room = String(room || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12) || "MAIN";
-        net.shard = 0;
+        net.shard = initShard;
         net.joinedAt = performance.now();
         net.myChar = urlCharId !== null ? urlCharId : 0;
         net.charLocked = true;
         net.charClaimedAt = performance.now();
-        net.transport = meshTransport(net.room, 0);
-        setStatus("Searching squad (Shard 1)...");
+        net.transport = meshTransport(net.room, initShard);
+        setStatus("Searching squad (Shard " + (initShard + 1) + ")...");
         refreshPanel();
         updateTelemetry();
       }
@@ -8324,6 +8759,10 @@
           flapProtected: false,
           signalTarget: 0,
           stunServer: "",
+          knownPlayers: net.peers.size + 1,
+          knownShards: [{ shard: net.shard, count: net.peers.size + 1 }],
+          consolidationTarget: null,
+          shardSwitches: 0,
         };
       }
 
@@ -8361,6 +8800,10 @@
           flapProtected: m.flapProtected,
           signalTarget: m.signalTarget,
           stunServer: m.stunServer,
+          knownPlayers: m.knownPlayers,
+          knownShards: m.knownShards,
+          consolidationTarget: m.consolidationTarget,
+          shardSwitches: m.shardSwitches,
           status: net.status,
           peers: net.peers.size,
           connections: net.transport ? net.transport.connCount() : 0,
@@ -8450,7 +8893,7 @@
       } else if (mpParam === "rtc") {
         setStatus("Not connected: pick a transport or Create invite");
       } else {
-        joinMesh(roomFromUrl || "MAIN");
+        joinMesh(roomFromUrl || "MAIN", shardFromUrl);
       }
 
       // ---- Bridge used by rust/src/audio.rs (rust/src/net.rs) ----
@@ -8493,6 +8936,10 @@
             flapProtected: m.flapProtected,
             signalTarget: m.signalTarget,
             stunServer: m.stunServer,
+            knownPlayers: m.knownPlayers,
+            knownShards: m.knownShards,
+            consolidationTarget: m.consolidationTarget,
+            shardSwitches: m.shardSwitches,
             status: net.status,
             squadInfo: Array.from(squadInfo()),
             voice: { micOn: voice.micOn, deafened: voice.deafened, pcs: voice.pcs.size, remoteStreams: voice.audios.size },
